@@ -107,7 +107,7 @@ vi.mock("@/lib/sms", () => ({ sendSms: fake.sendSms }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 
-const { checkIn, saveCollectionSchedule, sendManualAlert } = await import("@/app/actions");
+const { checkIn, saveCollectionSchedule, sendManualAlert, undoCheckIn } = await import("@/app/actions");
 
 describe("server actions", () => {
   beforeEach(() => {
@@ -135,6 +135,23 @@ describe("server actions", () => {
       p_collector_id: 43,
       p_remarks: null,
     });
+  });
+
+  it("returns the new check-in ID so it can be undone", async () => {
+    fake.rpc.mockResolvedValueOnce({ data: 91, error: null });
+
+    await expect(checkIn(7, 43)).resolves.toBe(91);
+  });
+
+  it("undoes a check-in through the database function", async () => {
+    await undoCheckIn(91, 43);
+
+    expect(fake.rpc).toHaveBeenCalledWith("cw_undo_checkin", { p_log_id: 91, p_collector_id: 43 });
+  });
+
+  it("rejects an invalid check-in ID without calling the database", async () => {
+    await expect(undoCheckIn(0, 43)).rejects.toThrow("Choose a valid check-in.");
+    expect(fake.rpc).not.toHaveBeenCalled();
   });
 
   it("sends a manual SMS only to the selected floors and records each outcome", async () => {

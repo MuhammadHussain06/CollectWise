@@ -2,9 +2,11 @@
 
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { clearDashboardSession, requireDashboardSession, setDashboardSession } from "@/lib/dashboard-auth";
 import { db } from "@/lib/db";
+import { clearLoginFailures, isLoginBlocked, recordLoginFailure } from "@/lib/login-limit";
 import { readReminderLeadMinutes, validateReminderLeadMinutes } from "@/lib/reminder-settings";
 import { sendSms } from "@/lib/sms";
 import { todayInMalaysia } from "@/lib/time";
@@ -72,14 +74,24 @@ export async function getTodaysFloors(): Promise<FloorProgress[]> {
   return data ?? [];
 }
 
-export async function checkIn(scheduleId: number, collectorId: number): Promise<void> {
+export async function checkIn(scheduleId: number, collectorId: number): Promise<number> {
   if (!Number.isSafeInteger(scheduleId) || scheduleId < 1) throw new Error("Choose a valid floor collection.");
   if (!Number.isSafeInteger(collectorId) || collectorId < 1) throw new Error("Choose a valid collector.");
-  const { error } = await db.rpc("cw_collector_checkin", {
+  const { data, error } = await db.rpc("cw_collector_checkin", {
     p_schedule_id: scheduleId,
     p_collector_id: collectorId,
     p_remarks: null,
   });
+  throwOnError(error);
+  revalidatePath("/checkin");
+  revalidatePath("/dashboard");
+  return data as number;
+}
+
+export async function undoCheckIn(logId: number, collectorId: number): Promise<void> {
+  if (!Number.isSafeInteger(logId) || logId < 1) throw new Error("Choose a valid check-in.");
+  if (!Number.isSafeInteger(collectorId) || collectorId < 1) throw new Error("Choose a valid collector.");
+  const { error } = await db.rpc("cw_undo_checkin", { p_log_id: logId, p_collector_id: collectorId });
   throwOnError(error);
   revalidatePath("/checkin");
   revalidatePath("/dashboard");
@@ -154,8 +166,15 @@ export async function resolveReport(reportId: number, notes?: string): Promise<v
 export async function loginDashboard(formData: FormData): Promise<void> {
   const expected = process.env.DASHBOARD_PASSWORD;
   if (!expected) throw new Error("DASHBOARD_PASSWORD is not configured.");
-  const provided = String(formData.get("password") ?? "");
-  if (!secureStringEquals(provided, expected)) redirect("/dashboard?login=invalid");
+  const caller = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  if (isLoginBlocked(caller)) redirect("/dashboard?login=limited");
+  const provided = String(formData.get("password") ?? "").slice(0, 200);
+  if (!secureStringEquals(provided, expected)) {
+    recordLoginFailure(caller);
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    redirect("/dashboard?login=invalid");
+  }
+  clearLoginFailures(caller);
   await setDashboardSession();
   redirect("/dashboard");
 }
