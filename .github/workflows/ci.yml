@@ -82,11 +82,15 @@ jobs:
       - name: Load schema, data and test schedules
         run: |
           eval "$(npx supabase status -o env)"
+          echo "Status variables: $(npx supabase status -o env | cut -d= -f1 | tr '\n' ' ')"
+          key="${SERVICE_ROLE_KEY:-${SECRET_KEY:-}}"
+          if [ -z "$API_URL" ] || [ -z "$key" ]; then echo "::error::Local Supabase API URL or service key missing"; exit 1; fi
           for file in supabase/schema.sql supabase/seed.sql supabase/data.sql e2e/fixtures.sql; do
             psql "$DB_URL" -v ON_ERROR_STOP=1 -q -f "$file"
           done
+          echo "::add-mask::$key"
           echo "SUPABASE_URL=$API_URL" >> "$GITHUB_ENV"
-          echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY" >> "$GITHUB_ENV"
+          echo "SUPABASE_SERVICE_ROLE_KEY=$key" >> "$GITHUB_ENV"
       - run: npx playwright install --with-deps chromium
       - run: npm run build
       - run: npm run test:e2e
