@@ -44,6 +44,13 @@ const en = {
   undone: "Undone. {floor} is back to not collected.",
   saving: "Saving…",
 
+  pinTitle: "Enter the collector PIN",
+  pinHint: "Ask the JMB for the PIN. You only need to enter it once on this phone.",
+  pinLabel: "Collector PIN",
+  continue: "Continue",
+  wrongPin: "That PIN is not correct. Try again.",
+  pinRequired: "Please enter the collector PIN.",
+
   dashboardTitle: "JMB dashboard",
   signInTitle: "Sign in",
   signInHint: "Ask the project team for the dashboard password.",
@@ -63,6 +70,8 @@ const en = {
   floor: "Floor",
   time: "Time",
   status: "Status",
+  markNotCollected: "Mark as not collected",
+  confirmNotCollected: "Mark {floor} as not collected?",
   noScheduleToday: "No collections are scheduled today. Add them in the schedule below.",
 
   reportsTitle: "Missed collection reports",
@@ -130,6 +139,7 @@ const en = {
     "This schedule is not open for check-in.": "This floor is already marked or was cancelled.",
     "This floor collection has already been checked in.": "This floor is already marked as collected.",
     "This check-in can no longer be undone.": "It is too late to undo this. Ask the JMB to correct it.",
+    "This collection is not marked as collected.": "This floor is not marked as collected.",
     "Choose a valid collection date.": "Choose a valid date.",
     "Collection date cannot be in the past.": "The date cannot be in the past.",
     "Choose a valid collection time.": "Choose a valid time.",
@@ -184,6 +194,13 @@ const ms: Dict = {
   undone: "Dibatalkan. {floor} kembali kepada belum dikutip.",
   saving: "Menyimpan…",
 
+  pinTitle: "Masukkan PIN pengutip",
+  pinHint: "Minta PIN daripada JMB. Anda hanya perlu memasukkannya sekali pada telefon ini.",
+  pinLabel: "PIN pengutip",
+  continue: "Teruskan",
+  wrongPin: "PIN tidak betul. Cuba lagi.",
+  pinRequired: "Sila masukkan PIN pengutip.",
+
   dashboardTitle: "Papan pemuka JMB",
   signInTitle: "Log masuk",
   signInHint: "Minta kata laluan papan pemuka daripada pasukan projek.",
@@ -203,6 +220,8 @@ const ms: Dict = {
   floor: "Tingkat",
   time: "Masa",
   status: "Status",
+  markNotCollected: "Tanda belum dikutip",
+  confirmNotCollected: "Tandakan {floor} sebagai belum dikutip?",
   noScheduleToday: "Tiada kutipan dijadualkan hari ini. Tambah dalam jadual di bawah.",
 
   reportsTitle: "Aduan kutipan tertinggal",
@@ -271,6 +290,7 @@ const ms: Dict = {
     "This schedule is not open for check-in.": "Tingkat ini sudah ditanda atau telah dibatalkan.",
     "This floor collection has already been checked in.": "Tingkat ini sudah ditanda sebagai dikutip.",
     "This check-in can no longer be undone.": "Sudah terlambat untuk membatalkan. Minta JMB membetulkannya.",
+    "This collection is not marked as collected.": "Tingkat ini belum ditanda sebagai dikutip.",
     "Choose a valid collection date.": "Pilih tarikh yang sah.",
     "Collection date cannot be in the past.": "Tarikh tidak boleh pada masa lalu.",
     "Choose a valid collection time.": "Pilih masa yang sah.",

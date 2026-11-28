@@ -4,6 +4,7 @@ import { unstable_rethrow } from "next/navigation";
 import {
   cancelCollectionSchedule,
   checkIn,
+  reopenCollection,
   resolveReport,
   saveCollectionSchedule,
   sendManualAlert,
@@ -51,4 +52,8 @@ export async function sendManualAlertAction(formData: FormData) {
 
 export async function resolveReportAction(reportId: number, notes: string) {
   return run("resolveReport", () => resolveReport(reportId, notes));
+}
+
+export async function reopenCollectionAction(scheduleId: number) {
+  return run("reopenCollection", () => reopenCollection(scheduleId));
 }

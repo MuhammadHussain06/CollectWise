@@ -4,6 +4,7 @@ import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { requireCollectorSession, setCollectorSession } from "@/lib/collector-auth";
 import { clearDashboardSession, requireDashboardSession, setDashboardSession } from "@/lib/dashboard-auth";
 import { db } from "@/lib/db";
 import { clearLoginFailures, isLoginBlocked, recordLoginFailure } from "@/lib/login-limit";
@@ -75,6 +76,7 @@ export async function getTodaysFloors(): Promise<FloorProgress[]> {
 }
 
 export async function checkIn(scheduleId: number, collectorId: number): Promise<number> {
+  await requireCollectorSession();
   if (!Number.isSafeInteger(scheduleId) || scheduleId < 1) throw new Error("Choose a valid floor collection.");
   if (!Number.isSafeInteger(collectorId) || collectorId < 1) throw new Error("Choose a valid collector.");
   const { data, error } = await db.rpc("cw_collector_checkin", {
@@ -89,9 +91,19 @@ export async function checkIn(scheduleId: number, collectorId: number): Promise<
 }
 
 export async function undoCheckIn(logId: number, collectorId: number): Promise<void> {
+  await requireCollectorSession();
   if (!Number.isSafeInteger(logId) || logId < 1) throw new Error("Choose a valid check-in.");
   if (!Number.isSafeInteger(collectorId) || collectorId < 1) throw new Error("Choose a valid collector.");
   const { error } = await db.rpc("cw_undo_checkin", { p_log_id: logId, p_collector_id: collectorId });
+  throwOnError(error);
+  revalidatePath("/checkin");
+  revalidatePath("/dashboard");
+}
+
+export async function reopenCollection(scheduleId: number): Promise<void> {
+  await requireDashboardSession();
+  if (!Number.isSafeInteger(scheduleId) || scheduleId < 1) throw new Error("Choose a valid schedule.");
+  const { error } = await db.rpc("cw_reopen_collection", { p_schedule_id: scheduleId });
   throwOnError(error);
   revalidatePath("/checkin");
   revalidatePath("/dashboard");
@@ -177,6 +189,22 @@ export async function loginDashboard(formData: FormData): Promise<void> {
   clearLoginFailures(caller);
   await setDashboardSession();
   redirect("/dashboard");
+}
+
+export async function loginCollector(formData: FormData): Promise<void> {
+  const expected = process.env.COLLECTOR_PIN;
+  if (!expected) throw new Error("COLLECTOR_PIN is not configured.");
+  const caller = `collector:${(await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown"}`;
+  if (isLoginBlocked(caller)) redirect("/checkin?pin=limited");
+  const provided = String(formData.get("pin") ?? "").trim().slice(0, 50);
+  if (!secureStringEquals(provided, expected)) {
+    recordLoginFailure(caller);
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    redirect("/checkin?pin=invalid");
+  }
+  clearLoginFailures(caller);
+  await setCollectorSession();
+  redirect("/checkin");
 }
 
 export async function logoutDashboard(): Promise<void> {

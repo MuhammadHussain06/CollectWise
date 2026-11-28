@@ -3,6 +3,7 @@ import { defineConfig, devices } from "@playwright/test";
 const PORT = 3100;
 
 export const DASHBOARD_PASSWORD = "e2e-dashboard-password";
+export const COLLECTOR_PIN = "246810";
 
 export default defineConfig({
   testDir: "e2e",
@@ -25,6 +26,7 @@ export default defineConfig({
       SUPABASE_URL: process.env.SUPABASE_URL ?? "http://127.0.0.1:54321",
       SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY ?? "",
       DASHBOARD_PASSWORD,
+      COLLECTOR_PIN,
       TEXTBEE_WEBHOOK_SECRET: "e2e-webhook-secret-20chars",
       CRON_SECRET: "e2e-cron-secret",
     },

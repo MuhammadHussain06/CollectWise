@@ -208,6 +208,23 @@ begin
 end;
 $$;
 
+-- Lets the JMB mark a collected floor as not collected again, with no time limit.
+create function cw_reopen_collection(p_schedule_id integer) returns void
+language plpgsql
+set search_path = public, pg_temp
+as $$
+begin
+  delete from cw_collection_logs where schedule_id = p_schedule_id;
+  if not found then
+    raise exception 'This collection is not marked as collected.';
+  end if;
+
+  update cw_collection_schedules
+     set schedule_status = 'SCHEDULED', updated_at = now()
+   where schedule_id = p_schedule_id;
+end;
+$$;
+
 create function cw_update_report_status(
   p_report_id  integer,
   p_new_status text,
@@ -244,6 +261,7 @@ alter table cw_notification_logs    enable row level security;
 revoke execute on function cw_collector_checkin(integer, integer, text) from public, anon, authenticated;
 revoke execute on function cw_update_report_status(integer, text, integer, text) from public, anon, authenticated;
 revoke execute on function cw_undo_checkin(integer, integer) from public, anon, authenticated;
+revoke execute on function cw_reopen_collection(integer) from public, anon, authenticated;
 
 -- The app's server key needs these whether or not Supabase grants API access automatically.
 grant usage on schema public to service_role;
@@ -252,3 +270,4 @@ grant all on all sequences in schema public to service_role;
 grant execute on function cw_collector_checkin(integer, integer, text) to service_role;
 grant execute on function cw_update_report_status(integer, text, integer, text) to service_role;
 grant execute on function cw_undo_checkin(integer, integer) to service_role;
+grant execute on function cw_reopen_collection(integer) to service_role;
