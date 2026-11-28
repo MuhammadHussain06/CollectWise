@@ -59,7 +59,6 @@ test.describe.serial("CollectWise", () => {
     await expect(reports.getByRole("listitem")).toHaveCount(3);
     await reports.getByRole("listitem").first().getByRole("button", { name: "Mark as resolved" }).click();
     await expect(reports.getByText("Report marked as resolved.")).toBeVisible();
-    await page.reload();
     await expect(reports.getByRole("listitem")).toHaveCount(2);
 
     const schedule = page.getByRole("region", { name: "Collection schedule" });

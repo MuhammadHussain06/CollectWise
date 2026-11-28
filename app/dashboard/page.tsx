@@ -10,9 +10,9 @@ import {
 } from "../actions";
 import { AutoRefresh } from "../components/auto-refresh";
 import { AlertIcon, CheckIcon, ClockIcon, CrossIcon } from "../components/icons";
-import { CollectionScheduleManager, ManualAlertForm, ReminderLeadForm, ResolveReportForm } from "./dashboard-controls";
+import { CollectionScheduleManager, ManualAlertForm, ReminderLeadForm, ReportsList } from "./dashboard-controls";
 import { hasDashboardSession } from "@/lib/dashboard-auth";
-import { fill, formatDate, formatDateTime, formatTime } from "@/lib/i18n";
+import { fill, formatDate, formatTime } from "@/lib/i18n";
 import { getLang } from "@/lib/lang";
 import { todayInMalaysia } from "@/lib/time";
 
@@ -154,28 +154,7 @@ export default async function DashboardPage({
 
       <section className="panel" aria-labelledby="reports-heading">
         <h2 id="reports-heading">{t.reportsTitle}</h2>
-        {reports.length ? (
-          <ul className="item-list">
-            {reports.map((report) => (
-              <li key={report.report_id}>
-                <div className="item-head">
-                  <h3>
-                    {report.floor_label ?? t.floorUnknown} · {t.reportCategory[report.report_category]}
-                  </h3>
-                  <span className="status pending">{t.reportStatus[report.report_status]}</span>
-                </div>
-                <p className="muted">
-                  {fill(t.reportedBy, { name: report.resident_name })} ·{" "}
-                  {fill(t.reportedAt, { time: formatDateTime(report.reported_at, lang) })}
-                </p>
-                <p>{report.description || t.noDetails}</p>
-                <ResolveReportForm lang={lang} reportId={report.report_id} />
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="muted">{t.noReports}</p>
-        )}
+        <ReportsList lang={lang} reports={reports} />
       </section>
 
       <CollectionScheduleManager
