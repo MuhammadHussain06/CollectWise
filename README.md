@@ -1,116 +1,146 @@
 # CollectWise
 
-Waste collection app for Block 2, Desa Mentari PPR. MPU 3422 project, Tutorial 18 Group 2.
+A simple app for rubbish collection at Block 2, Desa Mentari PPR. Available in English and Bahasa Melayu.
 
-- Collectors tap a floor in the app when it's collected
-- JMB sees which floors are done on a dashboard
-- Residents get an SMS before collection
-- Residents reply to that SMS if their floor got missed, and it shows up as a report
+- **Collectors** tap each floor on their phone once it is collected.
+- **The JMB** sees which floors are done, manages the collection schedule and handles missed collection reports.
+- **Residents** need no app. They get an SMS before their floor is collected, and reply to it if their floor was missed.
 
-## What's done / what's left
+MPU 3422 community project, Tutorial 18, Group 2. Database design based on the original Oracle APEX version by Jun Hong.
 
-| Part | Where | Status |
+## Using the app
+
+Open the app link on a phone or computer.
+
+| You are | Go to | What you do |
 |---|---|---|
-| Check-in page | `app/checkin/page.tsx` | todo (frontend) |
-| JMB dashboard + password | `app/dashboard/page.tsx` | todo (frontend) |
-| Database functions | `app/actions.ts` | todo (backend) |
-| SMS alerts before collection | `app/api/cron/alerts/route.ts` | todo (backend) |
-| SMS reply → missed report | `app/api/sms/incoming/route.ts` | done |
-| Sending SMS (textbee) | `lib/sms.ts` | done |
-| Install on phone | `app/manifest.ts` | done |
-| Database | `supabase/` | done |
+| A collector | **I am a collector** | Tap your name once, then tap each floor after collecting it. Tapped the wrong floor? Press **Undo** within 10 seconds. |
+| From the JMB | **I am from the JMB** | Sign in with the dashboard password. See today's floors, resolve reports, add or cancel collections, send an SMS. |
+| A resident | Nothing to open | Wait for the SMS. Reply to it if your floor was missed. |
 
-Search the code for `TODO(frontend)` and `TODO(backend)`. Shared types are in `lib/types.ts`.
+To add the app to a phone's home screen: open the link in Chrome (Android) or Safari (iPhone), then choose **Add to Home Screen**.
 
-## How it works
+The **EN / BM** button at the top right switches language.
 
-```
-collector taps floor  -> /checkin   -> actions.ts -> supabase
-JMB opens dashboard   -> /dashboard -> actions.ts -> supabase
+## Running it on your computer
 
-every 10 min          -> /api/cron/alerts  -> textbee -> SMS to residents
-resident replies      -> textbee -> /api/sms/incoming -> new missed report
-```
+You need: a computer with internet, and the two Supabase values from the project lead.
 
-Pages never talk to Supabase directly, only through `app/actions.ts` (server side).
+1. **Install Node.js.** Download the LTS version from https://nodejs.org and install it.
+   Check it worked: open a terminal and run `node -v`. It should show `v20` or higher.
 
-Stack: Next.js, Supabase, Vercel, textbee for SMS.
+2. **Get the code.**
+   ```
+   git clone https://github.com/MuhammadHussain06/collectwise.git
+   cd collectwise
+   ```
 
-## Database
+3. **Install the app's packages.**
+   ```
+   npm install
+   ```
 
-Moved over from Jun Hong's Oracle APEX version, same table names and his test data.
-What got kept and dropped is in [docs/apex-reference.md](docs/apex-reference.md).
+4. **Create your settings file.** Make a copy of `.env.example` called `.env.local`:
+   ```
+   cp .env.example .env.local        # Mac / Linux
+   copy .env.example .env.local      # Windows
+   ```
 
-- `cw_floors` floors in Block 2
-- `cw_users` residents, collectors, JMB, admins (role 1–4, same as APEX)
-- `cw_collection_schedules` one row per floor per collection
-- `cw_collection_logs` check-ins, one per schedule
-- `cw_missed_reports` missed collection reports + when they got resolved
-- `cw_notification_logs` every SMS sent
-- `cw_app_settings` the global reminder lead time (starts at 60 minutes)
+5. **Fill in `.env.local`.** Only the first three are needed to open the app:
 
-Views: `cw_v_floor_progress` (each floor today: pending/completed) and `cw_v_dashboard_summary` (today's counts).
-Functions: `cw_collector_checkin` and `cw_update_report_status`.
+   | Setting | What to put |
+   |---|---|
+   | `SUPABASE_URL` | From the project lead (Supabase → Project Settings → API) |
+   | `SUPABASE_SERVICE_ROLE_KEY` | From the project lead. Secret: never share it in group chats or commit it |
+   | `DASHBOARD_PASSWORD` | Any password, for signing in to the JMB dashboard |
+   | `TEXTBEE_API_KEY`, `TEXTBEE_DEVICE_ID` | Only for sending SMS (see below) |
+   | `TEXTBEE_WEBHOOK_SECRET` | Only for SMS replies. Any random text, 20+ characters |
+   | `CRON_SECRET` | Only for automatic reminders. Any random text |
 
-The JMB dashboard manages dated floor collection slots, the global reminder lead time, missed reports, and manual SMS alerts to all active residents or selected floors. Reminder sends are logged per resident and collection slot to prevent duplicate messages.
+6. **Start the app.**
+   ```
+   npm run dev
+   ```
+   Then open http://localhost:3000 in your browser. Press `Ctrl + C` in the terminal to stop it.
 
-The server actions in `app/actions.ts` back the dashboard controls: `checkIn` takes a schedule ID and collector ID; `saveCollectionSchedule` accepts `floor_id`, `collection_date` (`YYYY-MM-DD`), `start_time` and optional `end_time` (`HH:mm`, Malaysian time), optional `notes`, and an optional `schedule_id` to edit an existing slot; `cancelCollectionSchedule` takes a schedule ID; `updateReminderLeadMinutes` accepts `reminder_lead_minutes`; `sendManualAlert` accepts `message`, `recipient_scope` (`all` or `floors`), and repeated `floor_ids` when scope is `floors`, returning sent/failed counts; `resolveReport` takes a report ID and optional notes. Dashboard reads and writes require the shared-password session.
+**If something goes wrong**
 
-## Setup
+- *"This page could not be loaded"*: `SUPABASE_URL` or `SUPABASE_SERVICE_ROLE_KEY` is missing or wrong. Fix `.env.local` and restart with `npm run dev`.
+- *"Port 3000 is in use"*: another copy is running. Close it, or open the address the terminal shows instead.
+- *No floors on the check-in page*: no collections are scheduled for today. Add some in the JMB dashboard.
 
-1. `npm install` (Node 20.6+)
-2. Make a Supabase project, then in its SQL Editor run `supabase/schema.sql`, `seed.sql`, `data.sql` in that order
-3. Copy `.env.example` to `.env.local` and fill it in (ask in the group, don't commit it)
-4. `npm run dev` and open http://localhost:3000
+## Setting up the database
 
-For an existing database created before the reminder-setting change, apply `supabase/migrations/20261128000000_backend_settings.sql` once. Do not rerun `schema.sql` on an existing database.
+Only needed once, for a new Supabase project. In Supabase, open **SQL Editor** and run these files from the `supabase` folder, in this order:
 
-For local development with Docker, run `npx --yes supabase@3.4.0 start`, then from the repo root in WSL apply the SQL files in order:
+1. `schema.sql`: tables and functions
+2. `seed.sql`: roles and default settings
+3. `data.sql`: demo floors, users and reports
 
-```
-docker exec -i supabase_db_CollectWise psql -v ON_ERROR_STOP=1 -U postgres -d postgres < supabase/schema.sql
-docker exec -i supabase_db_CollectWise psql -v ON_ERROR_STOP=1 -U postgres -d postgres < supabase/seed.sql
-docker exec -i supabase_db_CollectWise psql -v ON_ERROR_STOP=1 -U postgres -d postgres < supabase/data.sql
-```
+Updating an existing database instead? Run each file in `supabase/upgrades` that it has not had yet, oldest first. Never rerun `schema.sql` on a database that has data.
 
-Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in `.env.local` using the `API_URL` and `SERVICE_ROLE_KEY` values from `npx --yes supabase@3.4.0 status -o env`. Local SQL files are applied manually; the local config does not auto-seed them.
+Optional, for developers with Docker: `npx supabase start`, then run the three files with `psql` against the `DB_URL` from `npx supabase status -o env`, and use its `API_URL` and `SERVICE_ROLE_KEY` in `.env.local`.
 
-## textbee (SMS)
+## Putting it online (Vercel)
 
-1. Make an account on https://textbee.dev and install the app on an Android phone with a SIM
-2. In the phone app turn on Receive SMS and set battery to Unrestricted
-3. Put the API key and device ID in `.env.local`
-4. Test it: `npm run sms:test -- 0123456789` (use your own number)
-5. In the textbee dashboard add a webhook:
-   - URL: `https://<our-app>.vercel.app/api/sms/incoming`
-   - event: `MESSAGE_RECEIVED`
-   - signing secret: same as `TEXTBEE_WEBHOOK_SECRET`
+1. On https://vercel.com, choose **Add New → Project** and import this GitHub repository.
+2. Under **Environment Variables**, add every setting from the table above with its real value.
+3. Click **Deploy**. Every push to `main` deploys again automatically.
 
-Free plan is 50 SMS a day / 300 a month, and replies count too.
+**Automatic reminders.** Vercel's free plan only runs scheduled jobs once a day, so use a free scheduler such as https://cron-job.org:
 
-## Deploying
+- URL: `https://<your-app>.vercel.app/api/cron/alerts`
+- Every 10 minutes
+- Header: `Authorization: Bearer <your CRON_SECRET>`
 
-Vercel deploys automatically when something is pushed to `main`. Add the `.env.example` variables in the Vercel project settings.
+The JMB sets how many minutes before collection the SMS goes out (default 60) in the dashboard.
 
-Vercel's free plan only runs cron once a day, so use something like cron-job.org to call
-`/api/cron/alerts` every 10 minutes with the header `Authorization: Bearer <CRON_SECRET>`.
+## SMS (textbee)
+
+1. Create an account at https://textbee.dev and install the textbee app on an Android phone with a SIM.
+2. In the textbee app, turn on **Receive SMS**. In the phone's settings, set textbee's battery use to **Unrestricted**.
+3. In the textbee dashboard, create an API key and copy the device ID into `TEXTBEE_API_KEY` and `TEXTBEE_DEVICE_ID`.
+4. Test sending: `npm run sms:test -- 0123456789` (use your own number).
+5. For replies, add a webhook in the textbee dashboard:
+   - URL: `https://<your-app>.vercel.app/api/sms/incoming`
+   - Event: `MESSAGE_RECEIVED`
+   - Signing secret: the same text as `TEXTBEE_WEBHOOK_SECRET`
+
+The free plan allows 50 SMS a day and 300 a month. Replies count too. Keep the phone charged and online during collection times.
 
 ## Tests
 
+| Command | Checks |
+|---|---|
+| `npm run lint` | Code style |
+| `npm run typecheck` | Types |
+| `npm run test:unit` | Logic: SMS, phone numbers, login, error messages, alerts, dashboard actions |
+| `npm run test:integration` | The SMS reply endpoint, and the database (needs `DATABASE_URL` to an empty test Postgres; it wipes it) |
+| `npm run test:e2e` | The real app in a browser, against a local Supabase (run `npm run build` first) |
+
+GitHub runs all of them on every pull request. Screenshots of every screen are saved with each run.
+
+## Project layout
+
 ```
-npm run lint
-npm run typecheck
-npm run test:unit
-npm run test:integration   # database tests need DATABASE_URL
-npm run test:e2e           # run npm run build first
+app/
+  page.tsx            home page
+  checkin/            collector check-in
+  dashboard/          JMB dashboard
+  actions.ts          all database reads and writes (server only)
+  form-actions.ts     user-friendly error handling for forms
+  api/cron/alerts/    automatic SMS reminders
+  api/sms/incoming/   SMS replies → missed collection reports
+lib/
+  i18n.ts             English and Malay text
+supabase/
+  schema.sql  seed.sql  data.sql  upgrades/
+e2e/  tests/          tests
 ```
 
-Database tests wipe the database they connect to, so use a throwaway local Postgres, never Supabase.
+## Security and privacy
 
-GitHub Actions runs all of these on every push and PR.
-
-## Rules
-
-- Make a branch, open a PR, merge when the checks are green
-- Never commit keys or real residents' phone numbers (this repo is public)
-- Phone numbers are saved as `+60...`
+- The database is only reached from the server. Row level security blocks all other access.
+- Keys live in `.env.local` and Vercel, never in this repository. This repository is public.
+- The dashboard password is checked on the server, and repeated wrong attempts are slowed down.
+- Residents' phone numbers are used only for collection SMS and are to be deleted after the pilot.
