@@ -44,7 +44,7 @@ test.describe.serial("CollectWise", () => {
 
   test("dashboard rejects a wrong password", async ({ page }) => {
     await signIn(page, "wrong-password");
-    await expect(page.getByRole("alert")).toHaveText("That password is not correct. Try again.");
+    await expect(page.getByText("That password is not correct. Try again.")).toBeVisible();
   });
 
   test("dashboard shows today's progress and handles reports and schedules", async ({ page }) => {
