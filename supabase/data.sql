@@ -1,4 +1,4 @@
--- Data from the Oracle APEX workspace (WKSP_COLLECTION), with the same IDs.
+-- Demo data from the original Oracle APEX version, with the same IDs.
 -- Timestamps are as stored in APEX (server time, assumed UTC).
 -- Phone numbers and emails of real people are left blank; add them in the Table Editor.
 
@@ -20,7 +20,7 @@ insert into cw_users (user_id, apex_username, full_name, email, phone_number, ro
   (82, 'Hello', 'Hi', 'hello1234@gmail.com', '+60123456788', 4, null, 'ACTIVE', '2026-11-16 21:02:34.525205+00', '2026-11-17 00:00:00.000000+00');
 select setval(pg_get_serial_sequence('cw_users', 'user_id'), (select max(user_id) from cw_users));
 
--- From CW_REPORTS; status mapped as in docs/apex-reference.md.
+-- From CW_REPORTS. Status ASSIGNED maps to IN_PROGRESS.
 insert into cw_missed_reports (report_id, resident_id, floor_id, report_category, description, report_status, assigned_to, reported_at) values
   (1, 26, null, 'Damaged Bin', null, 'PENDING', null, '2026-11-16 13:40:12.450879+00'),
   (2, 61, 21, 'Damaged Bin', null, 'PENDING', null, '2026-11-16 13:44:47.480531+00'),
