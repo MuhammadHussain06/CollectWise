@@ -175,6 +175,40 @@ describe.skipIf(!DATABASE_URL)("database schema", () => {
     });
   });
 
+  describe("cw_undo_checkin", () => {
+    it("removes a fresh check-in and reopens the schedule", async () => {
+      const scheduleId = await newSchedule();
+      const { log_id } = await one<{ log_id: number }>("select cw_collector_checkin($1, 43) as log_id", [scheduleId]);
+
+      await client.query("select cw_undo_checkin($1, 43)", [log_id]);
+
+      expect(await one("select count(*)::int as n from cw_collection_logs where log_id = $1", [log_id])).toEqual({ n: 0 });
+      expect(await one("select schedule_status from cw_collection_schedules where schedule_id = $1", [scheduleId]))
+        .toEqual({ schedule_status: "SCHEDULED" });
+    });
+
+    it("refuses another collector's check-in", async () => {
+      const scheduleId = await newSchedule();
+      const { log_id } = await one<{ log_id: number }>("select cw_collector_checkin($1, 43) as log_id", [scheduleId]);
+
+      await expect(client.query("select cw_undo_checkin($1, 45)", [log_id])).rejects.toThrow(
+        "This check-in can no longer be undone.",
+      );
+    });
+
+    it("refuses check-ins older than 30 seconds", async () => {
+      const scheduleId = await newSchedule();
+      const { log_id } = await one<{ log_id: number }>("select cw_collector_checkin($1, 43) as log_id", [scheduleId]);
+      await client.query("update cw_collection_logs set checkin_time = now() - interval '31 seconds' where log_id = $1", [
+        log_id,
+      ]);
+
+      await expect(client.query("select cw_undo_checkin($1, 43)", [log_id])).rejects.toThrow(
+        "This check-in can no longer be undone.",
+      );
+    });
+  });
+
   describe("cw_update_report_status", () => {
     it("records the resolution time when resolved", async () => {
       await client.query("select cw_update_report_status(2, 'RESOLVED', 45, 'Bin replaced')");
