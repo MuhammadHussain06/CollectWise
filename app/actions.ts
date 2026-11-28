@@ -1,46 +1,347 @@
 "use server";
 
-import type { Collector, DashboardSummary, FloorProgress, MissedReport } from "@/lib/types";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { clearDashboardSession, requireDashboardSession, setDashboardSession } from "@/lib/dashboard-auth";
+import { db } from "@/lib/db";
+import { readReminderLeadMinutes, validateReminderLeadMinutes } from "@/lib/reminder-settings";
+import { sendSms } from "@/lib/sms";
+import { todayInMalaysia } from "@/lib/time";
+import type { ActiveFloor, CollectionSchedule, Collector, DashboardSummary, FloorProgress, MissedReport } from "@/lib/types";
 
-// All database reads and writes go through this file (imports `db` from lib/db.ts).
-// Pages call these functions; they never talk to Supabase directly.
+const RESIDENT_ROLE_ID = 1;
+const COLLECTOR_ROLE_ID = 2;
+const MAX_SMS_LENGTH = 1000;
+
+function throwOnError(error: { message: string } | null): void {
+  if (error) throw new Error(error.message);
+}
+
+function positiveInteger(value: FormDataEntryValue | null, label: string): number {
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed < 1) throw new Error(`${label} must be a positive integer.`);
+  return parsed;
+}
+
+function parseIsoDate(value: string): string {
+  const parsed = new Date(`${value}T00:00:00Z`);
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
+    Number.isNaN(parsed.getTime()) ||
+    parsed.toISOString().slice(0, 10) !== value
+  ) {
+    throw new Error("Choose a valid collection date.");
+  }
+  if (value < todayInMalaysia()) throw new Error("Collection date cannot be in the past.");
+  return value;
+}
+
+function toMalaysiaDateTime(date: string, time: string): string {
+  if (!/^\d{2}:\d{2}$/.test(time)) throw new Error("Choose a valid collection time.");
+  const value = new Date(`${date}T${time}:00+08:00`);
+  if (Number.isNaN(value.getTime())) throw new Error("Choose a valid collection time.");
+  return value.toISOString();
+}
+
+function secureStringEquals(input: string, expected: string): boolean {
+  const inputHash = createHash("sha256").update(input).digest();
+  const expectedHash = createHash("sha256").update(expected).digest();
+  return timingSafeEqual(inputHash, expectedHash);
+}
 
 export async function getCollectors(): Promise<Collector[]> {
-  // TODO(backend): active users with role COLLECTOR (role_id 2) from cw_users.
-  return [];
+  const { data, error } = await db
+    .from("cw_users")
+    .select("user_id, full_name")
+    .eq("role_id", COLLECTOR_ROLE_ID)
+    .eq("account_status", "ACTIVE")
+    .order("full_name");
+  throwOnError(error);
+  return data ?? [];
 }
 
 export async function getTodaysFloors(): Promise<FloorProgress[]> {
-  // TODO(backend): rows of cw_v_floor_progress for today (Malaysian date), ordered by floor_number.
-  return [];
+  const { data, error } = await db
+    .from("cw_v_floor_progress")
+    .select("*")
+    .eq("collection_date", todayInMalaysia())
+    .order("floor_number")
+    .order("start_time");
+  throwOnError(error);
+  return data ?? [];
 }
 
 export async function checkIn(scheduleId: number, collectorId: number): Promise<void> {
-  // TODO(backend): call the cw_collector_checkin database function; surface its error messages.
-  void scheduleId;
-  void collectorId;
-  throw new Error("checkIn not implemented");
+  if (!Number.isSafeInteger(scheduleId) || scheduleId < 1) throw new Error("Choose a valid floor collection.");
+  if (!Number.isSafeInteger(collectorId) || collectorId < 1) throw new Error("Choose a valid collector.");
+  const { error } = await db.rpc("cw_collector_checkin", {
+    p_schedule_id: scheduleId,
+    p_collector_id: collectorId,
+    p_remarks: null,
+  });
+  throwOnError(error);
+  revalidatePath("/checkin");
+  revalidatePath("/dashboard");
 }
 
-export async function getDashboardSummary(): Promise<DashboardSummary | null> {
-  // TODO(backend): single row of cw_v_dashboard_summary.
-  return null;
+export async function getDashboardSummary(): Promise<DashboardSummary> {
+  await requireDashboardSession();
+  const { data, error } = await db.from("cw_v_dashboard_summary").select("*").single();
+  throwOnError(error);
+  if (!data) throw new Error("Dashboard summary is unavailable.");
+  return data;
 }
 
 export async function getOpenReports(): Promise<MissedReport[]> {
-  // TODO(backend): cw_missed_reports with status PENDING or IN_PROGRESS, newest first.
-  return [];
+  await requireDashboardSession();
+  const { data, error } = await db
+    .from("cw_missed_reports")
+    .select(
+      "report_id, resident_id, floor_id, schedule_id, report_category, description, report_status, reported_at, resolved_at, resolution_notes",
+    )
+    .in("report_status", ["PENDING", "IN_PROGRESS"])
+    .order("reported_at", { ascending: false });
+  throwOnError(error);
+  if (!data?.length) return [];
+
+  const residentIds = [...new Set(data.map((report) => report.resident_id))];
+  const floorIds = [...new Set(data.flatMap((report) => (report.floor_id === null ? [] : [report.floor_id])))];
+  const { data: residents, error: residentsError } = await db
+    .from("cw_users")
+    .select("user_id, full_name")
+    .in("user_id", residentIds);
+  throwOnError(residentsError);
+
+  let floors: { floor_id: number; floor_label: string }[] = [];
+  if (floorIds.length) {
+    const { data: floorRows, error: floorsError } = await db
+      .from("cw_floors")
+      .select("floor_id, floor_label")
+      .in("floor_id", floorIds);
+    throwOnError(floorsError);
+    floors = floorRows ?? [];
+  }
+
+  const residentById = new Map((residents ?? []).map((resident) => [resident.user_id, resident.full_name]));
+  const floorById = new Map(floors.map((floor) => [floor.floor_id, floor.floor_label]));
+  return data.map((report) => {
+    const residentName = residentById.get(report.resident_id);
+    if (!residentName) throw new Error(`Resident ${report.resident_id} for report ${report.report_id} was not found.`);
+    const floorLabel = report.floor_id === null ? null : floorById.get(report.floor_id);
+    if (report.floor_id !== null && !floorLabel) {
+      throw new Error(`Floor ${report.floor_id} for report ${report.report_id} was not found.`);
+    }
+    return { ...report, resident_name: residentName, floor_label: floorLabel ?? null };
+  });
 }
 
 export async function resolveReport(reportId: number, notes?: string): Promise<void> {
-  // TODO(backend): call cw_update_report_status with 'RESOLVED' so resolved_at is recorded.
-  void reportId;
-  void notes;
-  throw new Error("resolveReport not implemented");
+  await requireDashboardSession();
+  if (!Number.isSafeInteger(reportId) || reportId < 1) throw new Error("Choose a valid report.");
+  const resolutionNotes = notes?.trim() || null;
+  if (resolutionNotes && resolutionNotes.length > 1000) throw new Error("Resolution notes are too long.");
+  const { error } = await db.rpc("cw_update_report_status", {
+    p_report_id: reportId,
+    p_new_status: "RESOLVED",
+    p_user_id: null,
+    p_notes: resolutionNotes,
+  });
+  throwOnError(error);
+  revalidatePath("/dashboard");
 }
 
 export async function loginDashboard(formData: FormData): Promise<void> {
-  // TODO(backend): compare to DASHBOARD_PASSWORD and set an httpOnly session cookie.
-  void formData;
-  throw new Error("loginDashboard not implemented");
+  const expected = process.env.DASHBOARD_PASSWORD;
+  if (!expected) throw new Error("DASHBOARD_PASSWORD is not configured.");
+  const provided = String(formData.get("password") ?? "");
+  if (!secureStringEquals(provided, expected)) redirect("/dashboard?login=invalid");
+  await setDashboardSession();
+  redirect("/dashboard");
+}
+
+export async function logoutDashboard(): Promise<void> {
+  await clearDashboardSession();
+  redirect("/dashboard");
+}
+
+export async function getCollectionSchedules(date = todayInMalaysia()): Promise<CollectionSchedule[]> {
+  await requireDashboardSession();
+  const parsedDate = new Date(`${date}T00:00:00Z`);
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+    Number.isNaN(parsedDate.getTime()) ||
+    parsedDate.toISOString().slice(0, 10) !== date
+  ) {
+    throw new Error("Choose a valid collection date.");
+  }
+  const { data, error } = await db
+    .from("cw_collection_schedules")
+    .select("schedule_id, floor_id, collection_date, start_time, end_time, schedule_status, notes")
+    .eq("collection_date", date)
+    .order("start_time");
+  throwOnError(error);
+  if (!data?.length) return [];
+
+  const floorIds = [...new Set(data.map((schedule) => schedule.floor_id))];
+  const { data: floors, error: floorError } = await db
+    .from("cw_floors")
+    .select("floor_id, floor_number, floor_label")
+    .in("floor_id", floorIds);
+  throwOnError(floorError);
+  const floorById = new Map((floors ?? []).map((floor) => [floor.floor_id, floor]));
+  return data.map((schedule) => {
+    const floor = floorById.get(schedule.floor_id);
+    if (!floor) throw new Error(`Floor ${schedule.floor_id} for schedule ${schedule.schedule_id} was not found.`);
+    return { ...schedule, floor };
+  });
+}
+
+export async function getActiveFloors(): Promise<ActiveFloor[]> {
+  await requireDashboardSession();
+  const { data, error } = await db
+    .from("cw_floors")
+    .select("floor_id, floor_number, floor_label")
+    .eq("is_active", true)
+    .order("floor_number");
+  throwOnError(error);
+  return data ?? [];
+}
+
+export async function saveCollectionSchedule(formData: FormData): Promise<void> {
+  await requireDashboardSession();
+  const scheduleIdValue = String(formData.get("schedule_id") ?? "").trim();
+  const scheduleId = scheduleIdValue ? positiveInteger(scheduleIdValue, "Schedule") : null;
+  const floorId = positiveInteger(formData.get("floor_id"), "Floor");
+  const collectionDate = parseIsoDate(String(formData.get("collection_date") ?? ""));
+  const startTime = toMalaysiaDateTime(collectionDate, String(formData.get("start_time") ?? ""));
+  const endTimeInput = String(formData.get("end_time") ?? "").trim();
+  const endTime = endTimeInput ? toMalaysiaDateTime(collectionDate, endTimeInput) : null;
+  if (endTime && endTime < startTime) throw new Error("Collection end time must follow the start time.");
+  const notes = String(formData.get("notes") ?? "").trim() || null;
+  if (notes && notes.length > 1000) throw new Error("Schedule notes are too long.");
+  const { data: floor, error: floorError } = await db
+    .from("cw_floors")
+    .select("floor_id")
+    .eq("floor_id", floorId)
+    .eq("is_active", true)
+    .maybeSingle();
+  throwOnError(floorError);
+  if (!floor) throw new Error("Choose an active floor.");
+
+  const values = {
+    floor_id: floorId,
+    collection_date: collectionDate,
+    start_time: startTime,
+    end_time: endTime,
+    notes,
+  };
+  if (scheduleId) {
+    const { data, error } = await db
+      .from("cw_collection_schedules")
+      .update(values)
+      .eq("schedule_id", scheduleId)
+      .eq("schedule_status", "SCHEDULED")
+      .select("schedule_id")
+      .maybeSingle();
+    throwOnError(error);
+    if (!data) throw new Error("Only scheduled collections can be changed.");
+  } else {
+    const { error } = await db.from("cw_collection_schedules").insert(values);
+    throwOnError(error);
+  }
+  revalidatePath("/dashboard");
+  revalidatePath("/checkin");
+}
+
+export async function cancelCollectionSchedule(scheduleId: number): Promise<void> {
+  await requireDashboardSession();
+  if (!Number.isSafeInteger(scheduleId) || scheduleId < 1) throw new Error("Choose a valid schedule.");
+  const { data, error } = await db
+    .from("cw_collection_schedules")
+    .update({ schedule_status: "CANCELLED", updated_at: new Date().toISOString() })
+    .eq("schedule_id", scheduleId)
+    .eq("schedule_status", "SCHEDULED")
+    .select("schedule_id")
+    .maybeSingle();
+  throwOnError(error);
+  if (!data) throw new Error("Only scheduled collections can be cancelled.");
+  revalidatePath("/dashboard");
+  revalidatePath("/checkin");
+}
+
+export async function getReminderLeadMinutes(): Promise<number> {
+  await requireDashboardSession();
+  return readReminderLeadMinutes();
+}
+
+export async function updateReminderLeadMinutes(formData: FormData): Promise<void> {
+  await requireDashboardSession();
+  const minutes = validateReminderLeadMinutes(Number(formData.get("reminder_lead_minutes")));
+  const { error } = await db.from("cw_app_settings").upsert(
+    { singleton: true, reminder_lead_minutes: minutes, updated_at: new Date().toISOString() },
+    { onConflict: "singleton" },
+  );
+  throwOnError(error);
+  revalidatePath("/dashboard");
+}
+
+export async function sendManualAlert(formData: FormData): Promise<{ sent: number; failed: number }> {
+  await requireDashboardSession();
+  const message = String(formData.get("message") ?? "").trim();
+  if (!message) throw new Error("Enter a message to send.");
+  if (message.length > MAX_SMS_LENGTH) throw new Error(`Messages must be ${MAX_SMS_LENGTH} characters or fewer.`);
+
+  const scope = String(formData.get("recipient_scope") ?? "");
+  const floorIds = [...new Set(formData.getAll("floor_ids").map((value) => positiveInteger(value, "Floor")))];
+  if (scope !== "all" && scope !== "floors") throw new Error("Choose all residents or selected floors.");
+  if (scope === "floors" && floorIds.length === 0) throw new Error("Choose at least one floor.");
+
+  let residentsQuery = db
+    .from("cw_users")
+    .select("user_id, phone_number")
+    .eq("role_id", RESIDENT_ROLE_ID)
+    .eq("account_status", "ACTIVE")
+    .not("phone_number", "is", null)
+    .neq("phone_number", "");
+  if (scope === "floors") residentsQuery = residentsQuery.in("floor_id", floorIds);
+  const { data: residents, error: residentsError } = await residentsQuery;
+  throwOnError(residentsError);
+  if (!residents?.length) throw new Error("No active residents with phone numbers match that audience.");
+
+  let sent = 0;
+  let failed = 0;
+  for (const resident of residents) {
+    const { data: log, error: insertError } = await db
+      .from("cw_notification_logs")
+      .insert({
+        user_id: resident.user_id,
+        message_text: message,
+        recipient_phone: resident.phone_number,
+        notification_type: "MANUAL_ALERT",
+        delivery_status: "QUEUED",
+        idempotency_key: `manual:${randomUUID()}`,
+      })
+      .select("notification_id")
+      .single();
+    throwOnError(insertError);
+    if (!log) throw new Error("Could not create the SMS notification log.");
+
+    const result = await sendSms(resident.phone_number, message);
+    const { error: updateError } = await db
+      .from("cw_notification_logs")
+      .update({
+        delivery_status: result.ok ? "SENT" : "FAILED",
+        sent_at: result.ok ? new Date().toISOString() : null,
+        provider_ref: result.ok ? result.providerRef : null,
+        error_message: result.ok ? null : result.error,
+      })
+      .eq("notification_id", log.notification_id);
+    throwOnError(updateError);
+    if (result.ok) sent += 1;
+    else failed += 1;
+  }
+
+  revalidatePath("/dashboard");
+  return { sent, failed };
 }

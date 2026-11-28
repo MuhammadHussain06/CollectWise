@@ -56,6 +56,12 @@ describe.skipIf(!DATABASE_URL)("database schema", () => {
       ]);
     });
 
+    it("seeds the global reminder lead-time setting", async () => {
+      expect(await one("select reminder_lead_minutes from cw_app_settings where singleton")).toEqual({
+        reminder_lead_minutes: 60,
+      });
+    });
+
     it("has the 6 floors, with floor 6 inactive", async () => {
       expect(await one("select count(*)::int as n from cw_floors")).toEqual({ n: 6 });
       expect(await one("select is_active from cw_floors where floor_id = 23")).toEqual({ is_active: false });
@@ -104,6 +110,28 @@ describe.skipIf(!DATABASE_URL)("database schema", () => {
       await client.query("insert into cw_missed_reports (resident_id, sms_id) values (46, 'sms-dup')");
       await expect(
         client.query("insert into cw_missed_reports (resident_id, sms_id) values (46, 'sms-dup')"),
+      ).rejects.toThrow(/unique/);
+    });
+
+    it("rejects duplicate notification idempotency keys", async () => {
+      const scheduleId = await newSchedule();
+      const notification = {
+        user_id: 46,
+        schedule_id: scheduleId,
+        message_text: "Collection reminder",
+        idempotency_key: "reminder:once",
+      };
+      await client.query(
+        `insert into cw_notification_logs (user_id, schedule_id, message_text, idempotency_key)
+         values ($1, $2, $3, $4)`,
+        Object.values(notification),
+      );
+      await expect(
+        client.query(
+          `insert into cw_notification_logs (user_id, schedule_id, message_text, idempotency_key)
+           values ($1, $2, $3, $4)`,
+          Object.values(notification),
+        ),
       ).rejects.toThrow(/unique/);
     });
   });
