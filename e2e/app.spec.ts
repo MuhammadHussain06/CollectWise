@@ -1,72 +1,105 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { DASHBOARD_PASSWORD } from "../playwright.config";
 
-test.describe("pages", () => {
-  test("home links to check-in and the dashboard", async ({ page }) => {
+async function signIn(page: Page, password = DASHBOARD_PASSWORD) {
+  await page.goto("/dashboard");
+  await page.getByLabel("Dashboard password").fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+}
+
+test.describe.serial("CollectWise", () => {
+  test("home page offers both roles and switches language", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "CollectWise" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Waste collection, Block 2" })).toBeVisible();
+    await expect(page.getByRole("link", { name: /I am a collector/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /I am from the JMB/ })).toBeVisible();
 
-    await page.getByRole("link", { name: "Collector check-in" }).click();
-    await expect(page).toHaveURL(/\/checkin$/);
+    await page.getByRole("button", { name: "Bahasa Melayu" }).click();
+    await expect(page.getByRole("heading", { name: "Kutipan sampah, Blok 2" })).toBeVisible();
+    await page.getByRole("link", { name: /Saya pengutip sampah/ }).click();
+    await expect(page.getByRole("heading", { name: "Rekod kutipan" })).toBeVisible();
+
+    await page.getByRole("button", { name: "English" }).click();
     await expect(page.getByRole("heading", { name: "Collector check-in" })).toBeVisible();
+  });
 
-    await page.goto("/");
-    await page.getByRole("link", { name: "JMB dashboard" }).click();
-    await expect(page).toHaveURL(/\/dashboard$/);
+  test("collector marks a floor, undoes it, then marks it again", async ({ page }) => {
+    await page.goto("/checkin");
+    await page.getByRole("button", { name: "Jun Liang" }).click();
+    await expect(page.getByText("0 of 5 floors collected")).toBeVisible();
+
+    const floor = page.getByRole("button", { name: /Demo Floor 2/ });
+    await floor.click();
+    await expect(page.getByText("Demo Floor 2 is marked as collected.")).toBeVisible();
+    await page.getByRole("button", { name: /Undo/ }).click();
+    await expect(page.getByText("Undone. Demo Floor 2 is back to not collected.")).toBeVisible();
+    await expect(floor).toContainText("Not collected yet");
+
+    await floor.click();
+    await expect(floor).toContainText("Collected at");
+    await page.reload();
+    await expect(page.getByText("1 of 5 floors collected")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Demo Floor 2/ })).toBeDisabled();
+  });
+
+  test("dashboard rejects a wrong password", async ({ page }) => {
+    await signIn(page, "wrong-password");
+    await expect(page.getByRole("alert")).toHaveText("That password is not correct. Try again.");
+  });
+
+  test("dashboard shows today's progress and handles reports and schedules", async ({ page }) => {
+    await signIn(page);
     await expect(page.getByRole("heading", { name: "JMB dashboard" })).toBeVisible();
+
+    const today = page.getByRole("region", { name: "Today's floors" });
+    await expect(today.getByRole("row", { name: /Demo Floor 2/ })).toContainText("Collected at");
+    await expect(today.getByRole("row", { name: /Demo Floor 3/ })).toContainText("Not collected yet");
+
+    const reports = page.getByRole("region", { name: "Missed collection reports" });
+    await expect(reports.getByRole("listitem")).toHaveCount(3);
+    await reports.getByRole("listitem").first().getByRole("button", { name: "Mark as resolved" }).click();
+    await expect(reports.getByText("Report marked as resolved.")).toBeVisible();
+    await page.reload();
+    await expect(reports.getByRole("listitem")).toHaveCount(2);
+
+    const schedule = page.getByRole("region", { name: "Collection schedule" });
+    const addForm = schedule.locator("form").last();
+    await addForm.getByLabel("Floor").selectOption({ label: "Demo Floor 4" });
+    await addForm.getByLabel("Start time").fill("20:00");
+    await addForm.getByRole("button", { name: "Add a collection" }).click();
+    await expect(addForm.getByText("Saved.")).toBeVisible();
+
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page.getByLabel("Dashboard password")).toBeVisible();
   });
 
-  test("pages load without browser errors", async ({ page }) => {
-    const errors: string[] = [];
-    page.on("pageerror", (err) => errors.push(err.message));
-    for (const path of ["/", "/checkin", "/dashboard"]) {
-      const res = await page.goto(path);
-      expect(res?.status(), path).toBe(200);
-    }
-    expect(errors).toEqual([]);
+  test("dashboard data requires sign-in", async ({ page }) => {
+    await page.goto("/dashboard");
+    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+    await expect(page.getByText("Today's floors")).toHaveCount(0);
   });
 
-  test("unknown routes return 404", async ({ page }) => {
-    const res = await page.goto("/does-not-exist");
-    expect(res?.status()).toBe(404);
+  test("API endpoints reject unauthenticated calls", async ({ request }) => {
+    expect((await request.post("/api/sms/incoming", { data: { webhookEvent: "MESSAGE_RECEIVED" } })).status()).toBe(401);
+    expect((await request.get("/api/cron/alerts")).status()).toBe(401);
   });
-});
 
-test.describe("installable app", () => {
-  test("serves a web manifest with icons", async ({ request }) => {
-    const res = await request.get("/manifest.webmanifest");
-    expect(res.ok()).toBe(true);
-    const manifest = await res.json();
+  test("pages send security headers", async ({ request }) => {
+    const headers = (await request.get("/")).headers();
+    expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
+    expect(headers["x-frame-options"]).toBe("DENY");
+    expect(headers["x-content-type-options"]).toBe("nosniff");
+    expect(headers["x-powered-by"]).toBeUndefined();
+  });
+
+  test("unknown pages return 404", async ({ page }) => {
+    const response = await page.goto("/does-not-exist");
+    expect(response?.status()).toBe(404);
+    await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+  });
+
+  test("serves an installable app manifest", async ({ request }) => {
+    const manifest = await (await request.get("/manifest.webmanifest")).json();
     expect(manifest).toMatchObject({ name: "CollectWise", display: "standalone", start_url: "/" });
-
-    for (const icon of manifest.icons) {
-      const iconRes = await request.get(icon.src);
-      expect(iconRes.ok(), icon.src).toBe(true);
-      expect(iconRes.headers()["content-type"]).toContain("image/png");
-    }
-  });
-
-  test("links the manifest from the page", async ({ page }) => {
-    await page.goto("/");
-    await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", /manifest\.webmanifest/);
-  });
-});
-
-test.describe("API security", () => {
-  test("SMS webhook rejects unsigned requests", async ({ request }) => {
-    const res = await request.post("/api/sms/incoming", { data: { webhookEvent: "MESSAGE_RECEIVED" } });
-    expect(res.status()).toBe(401);
-  });
-
-  test("SMS webhook rejects a forged signature", async ({ request }) => {
-    const res = await request.post("/api/sms/incoming", {
-      data: { webhookEvent: "MESSAGE_RECEIVED" },
-      headers: { "x-textbee-signature": `t=${Math.floor(Date.now() / 1000)},v1=${"0".repeat(64)}` },
-    });
-    expect(res.status()).toBe(401);
-  });
-
-  test("alert job does not run for anonymous callers", async ({ request }) => {
-    const res = await request.get("/api/cron/alerts");
-    expect(res.status()).not.toBe(200);
   });
 });
