@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import {
   cancelScheduleAction,
   resolveReportAction,
@@ -10,8 +10,8 @@ import {
 } from "../form-actions";
 import { AlertIcon, CheckIcon } from "../components/icons";
 import type { ActionResult } from "@/lib/errors";
-import { DICTS, fill, formatDate, formatTime, type Dict, type Lang } from "@/lib/i18n";
-import type { ActiveFloor, CollectionSchedule } from "@/lib/types";
+import { DICTS, fill, formatDate, formatDateTime, formatTime, type Dict, type Lang } from "@/lib/i18n";
+import type { ActiveFloor, CollectionSchedule, MissedReport } from "@/lib/types";
 
 type Feedback = { kind: "success" | "error"; message: string } | null;
 
@@ -276,13 +276,54 @@ export function ManualAlertForm({ lang, floors }: { lang: Lang; floors: ActiveFl
   );
 }
 
-export function ResolveReportForm({ lang, reportId }: { lang: Lang; reportId: number }) {
+export function ReportsList({ lang, reports }: { lang: Lang; reports: MissedReport[] }) {
   const t = DICTS[lang];
-  const [feedback, formAction, pending] = useActionState(
-    async (_previous: Feedback, formData: FormData) =>
-      toFeedback(t, await resolveReportAction(reportId, String(formData.get("resolution_notes") ?? "")), () => t.resolved),
-    null,
+  const [feedback, setFeedback] = useState<Feedback>(null);
+
+  return (
+    <>
+      <FeedbackMessage feedback={feedback} />
+      {reports.length ? (
+        <ul className="item-list">
+          {reports.map((report) => (
+            <li key={report.report_id}>
+              <div className="item-head">
+                <h3>
+                  {report.floor_label ?? t.floorUnknown} · {t.reportCategory[report.report_category]}
+                </h3>
+                <span className="status pending">{t.reportStatus[report.report_status]}</span>
+              </div>
+              <p className="muted">
+                {fill(t.reportedBy, { name: report.resident_name })} ·{" "}
+                {fill(t.reportedAt, { time: formatDateTime(report.reported_at, lang) })}
+              </p>
+              <p>{report.description || t.noDetails}</p>
+              <ResolveReportForm lang={lang} reportId={report.report_id} onResult={setFeedback} />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted">{t.noReports}</p>
+      )}
+    </>
   );
+}
+
+function ResolveReportForm({
+  lang,
+  reportId,
+  onResult,
+}: {
+  lang: Lang;
+  reportId: number;
+  onResult: (feedback: Feedback) => void;
+}) {
+  const t = DICTS[lang];
+  const [, formAction, pending] = useActionState(async (_previous: null, formData: FormData) => {
+    const result = await resolveReportAction(reportId, String(formData.get("resolution_notes") ?? ""));
+    onResult(toFeedback(t, result, () => t.resolved));
+    return null;
+  }, null);
 
   return (
     <form action={formAction} className="inline-form">
@@ -293,7 +334,6 @@ export function ResolveReportForm({ lang, reportId }: { lang: Lang; reportId: nu
       <button type="submit" className="button" disabled={pending}>
         {pending ? t.saving : t.markResolved}
       </button>
-      <FeedbackMessage feedback={feedback} />
     </form>
   );
 }
