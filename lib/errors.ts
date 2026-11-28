@@ -5,6 +5,7 @@ export const USER_ERRORS = [
   "This schedule is not open for check-in.",
   "This floor collection has already been checked in.",
   "This check-in can no longer be undone.",
+  "This collection is not marked as collected.",
   "Choose a valid collection date.",
   "Collection date cannot be in the past.",
   "Choose a valid collection time.",

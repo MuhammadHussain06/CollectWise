@@ -10,7 +10,13 @@ import {
 } from "../actions";
 import { AutoRefresh } from "../components/auto-refresh";
 import { AlertIcon, CheckIcon, ClockIcon, CrossIcon } from "../components/icons";
-import { CollectionScheduleManager, ManualAlertForm, ReminderLeadForm, ReportsList } from "./dashboard-controls";
+import {
+  CollectionScheduleManager,
+  ManualAlertForm,
+  ReminderLeadForm,
+  ReopenCollectionButton,
+  ReportsList,
+} from "./dashboard-controls";
 import { hasDashboardSession } from "@/lib/dashboard-auth";
 import { fill, formatDate, formatTime } from "@/lib/i18n";
 import { getLang } from "@/lib/lang";
@@ -127,10 +133,13 @@ export default async function DashboardPage({
                   <td>{formatTime(floor.start_time, lang)}</td>
                   <td>
                     {floor.progress_status === "COMPLETED" ? (
-                      <span className="status done">
-                        <CheckIcon />
-                        {fill(t.collectedAt, { time: floor.checkin_time ? formatTime(floor.checkin_time, lang) : "" })}
-                      </span>
+                      <>
+                        <span className="status done">
+                          <CheckIcon />
+                          {fill(t.collectedAt, { time: floor.checkin_time ? formatTime(floor.checkin_time, lang) : "" })}
+                        </span>
+                        <ReopenCollectionButton lang={lang} scheduleId={floor.schedule_id} floor={floor.floor_label} />
+                      </>
                     ) : floor.progress_status === "CANCELLED" ? (
                       <span className="status cancelled">
                         <CrossIcon />

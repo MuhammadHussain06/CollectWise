@@ -14,8 +14,8 @@ Open the app link on a phone or computer.
 
 | You are | Go to | What you do |
 |---|---|---|
-| A collector | **I am a collector** | Tap your name once, then tap each floor after collecting it. Tapped the wrong floor? Press **Undo** within 10 seconds. |
-| From the JMB | **I am from the JMB** | Sign in with the dashboard password. See today's floors, resolve reports, add or cancel collections, send an SMS. |
+| A collector | **I am a collector** | Enter the collector PIN once, tap your name, then tap each floor after collecting it. Tapped the wrong floor? Press **Undo** within 10 seconds. |
+| From the JMB | **I am from the JMB** | Sign in with the dashboard password. See today's floors, undo a wrong check-in, resolve reports, add or cancel collections, send an SMS. |
 | A resident | Nothing to open | Wait for the SMS. Reply to it if your floor was missed. |
 
 To add the app to a phone's home screen: open the link in Chrome (Android) or Safari (iPhone), then choose **Add to Home Screen**.
@@ -46,13 +46,14 @@ You need: a computer with internet, and the two Supabase values from the project
    copy .env.example .env.local      # Windows
    ```
 
-5. **Fill in `.env.local`.** Only the first three are needed to open the app:
+5. **Fill in `.env.local`.** Only the first four are needed to open the app:
 
    | Setting | What to put |
    |---|---|
    | `SUPABASE_URL` | From the project lead (Supabase → Project Settings → API) |
    | `SUPABASE_SERVICE_ROLE_KEY` | From the project lead. Secret: never share it in group chats or commit it |
    | `DASHBOARD_PASSWORD` | Any password, for signing in to the JMB dashboard |
+   | `COLLECTOR_PIN` | Any number, e.g. 6 digits, that collectors enter once per phone |
    | `TEXTBEE_API_KEY`, `TEXTBEE_DEVICE_ID` | Only for sending SMS (see below) |
    | `TEXTBEE_WEBHOOK_SECRET` | Only for SMS replies. Any random text, 20+ characters |
    | `CRON_SECRET` | Only for automatic reminders. Any random text |
@@ -142,5 +143,5 @@ e2e/  tests/          tests
 
 - The database is only reached from the server. Row level security blocks all other access.
 - Keys live in `.env.local` and Vercel, never in this repository. This repository is public.
-- The dashboard password is checked on the server, and repeated wrong attempts are slowed down.
+- The dashboard password and collector PIN are checked on the server, and repeated wrong attempts are slowed down.
 - Residents' phone numbers are used only for collection SMS and are to be deleted after the pilot.

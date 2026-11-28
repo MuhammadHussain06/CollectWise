@@ -10,6 +10,7 @@ const fake = vi.hoisted(() => ({
   dbCalls: [] as string[],
   nextId: 1,
   requireDashboardSession: vi.fn(),
+  requireCollectorSession: vi.fn(),
   rpc: vi.fn(),
   sendSms: vi.fn(),
 }));
@@ -103,11 +104,15 @@ vi.mock("@/lib/dashboard-auth", () => ({
   requireDashboardSession: fake.requireDashboardSession,
   setDashboardSession: vi.fn(),
 }));
+vi.mock("@/lib/collector-auth", () => ({
+  requireCollectorSession: fake.requireCollectorSession,
+  setCollectorSession: vi.fn(),
+}));
 vi.mock("@/lib/sms", () => ({ sendSms: fake.sendSms }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 
-const { checkIn, saveCollectionSchedule, sendManualAlert, undoCheckIn } = await import("@/app/actions");
+const { checkIn, reopenCollection, saveCollectionSchedule, sendManualAlert, undoCheckIn } = await import("@/app/actions");
 
 describe("server actions", () => {
   beforeEach(() => {
@@ -119,6 +124,7 @@ describe("server actions", () => {
     fake.dbCalls = [];
     fake.nextId = 1;
     fake.requireDashboardSession.mockReset().mockResolvedValue(undefined);
+    fake.requireCollectorSession.mockReset().mockResolvedValue(undefined);
     fake.rpc.mockReset().mockResolvedValue({ error: null });
     fake.sendSms
       .mockReset()
@@ -151,6 +157,27 @@ describe("server actions", () => {
 
   it("rejects an invalid check-in ID without calling the database", async () => {
     await expect(undoCheckIn(0, 43)).rejects.toThrow("Choose a valid check-in.");
+    expect(fake.rpc).not.toHaveBeenCalled();
+  });
+
+  it("does not check in without a collector session", async () => {
+    fake.requireCollectorSession.mockRejectedValueOnce(new Error("NEXT_REDIRECT"));
+
+    await expect(checkIn(7, 43)).rejects.toThrow("NEXT_REDIRECT");
+    expect(fake.rpc).not.toHaveBeenCalled();
+  });
+
+  it("lets the JMB reopen a collected floor", async () => {
+    await reopenCollection(7);
+
+    expect(fake.requireDashboardSession).toHaveBeenCalled();
+    expect(fake.rpc).toHaveBeenCalledWith("cw_reopen_collection", { p_schedule_id: 7 });
+  });
+
+  it("does not reopen a floor without a dashboard session", async () => {
+    fake.requireDashboardSession.mockRejectedValueOnce(new Error("NEXT_REDIRECT"));
+
+    await expect(reopenCollection(7)).rejects.toThrow("NEXT_REDIRECT");
     expect(fake.rpc).not.toHaveBeenCalled();
   });
 

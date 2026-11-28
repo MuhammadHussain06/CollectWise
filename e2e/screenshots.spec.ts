@@ -1,5 +1,5 @@
 import { test, type Page } from "@playwright/test";
-import { DASHBOARD_PASSWORD } from "../playwright.config";
+import { COLLECTOR_PIN, DASHBOARD_PASSWORD } from "../playwright.config";
 
 // Saves each screen in both languages at desktop and phone size for visual review.
 const SIZES = [
@@ -22,6 +22,10 @@ for (const lang of ["en", "ms"] as const) {
       await shoot(page, `1-home-${tag}`);
 
       await page.goto("/checkin");
+      await shoot(page, `2-checkin-pin-${tag}`);
+      await page.locator('input[name="pin"]').fill(COLLECTOR_PIN);
+      await page.locator('form button[type="submit"]').last().click();
+      await page.waitForURL("**/checkin");
       await page.evaluate(() => window.localStorage.removeItem("cw-collector"));
       await page.reload();
       await shoot(page, `2-checkin-names-${tag}`);

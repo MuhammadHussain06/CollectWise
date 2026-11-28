@@ -10,8 +10,13 @@ function sign(payload: string, password: string, serverSecret: string): string {
   return createHmac("sha256", serverSecret).update(`${password}.${payload}`).digest("base64url");
 }
 
-export function createDashboardSessionToken(password: string, serverSecret: string, now = Date.now()): string {
-  const expiresAt = Math.floor(now / 1000) + SESSION_SECONDS;
+export function createDashboardSessionToken(
+  password: string,
+  serverSecret: string,
+  now = Date.now(),
+  sessionSeconds = SESSION_SECONDS,
+): string {
+  const expiresAt = Math.floor(now / 1000) + sessionSeconds;
   const payload = `${expiresAt}.${randomBytes(16).toString("base64url")}`;
   return `${payload}.${sign(payload, password, serverSecret)}`;
 }

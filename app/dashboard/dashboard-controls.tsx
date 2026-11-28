@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import {
   cancelScheduleAction,
+  reopenCollectionAction,
   resolveReportAction,
   saveScheduleAction,
   sendManualAlertAction,
@@ -334,6 +335,31 @@ function ResolveReportForm({
       <button type="submit" className="button" disabled={pending}>
         {pending ? t.saving : t.markResolved}
       </button>
+    </form>
+  );
+}
+
+export function ReopenCollectionButton({ lang, scheduleId, floor }: { lang: Lang; scheduleId: number; floor: string }) {
+  const t = DICTS[lang];
+  const [feedback, formAction, pending] = useActionState(
+    async (): Promise<Feedback> => {
+      const result = await reopenCollectionAction(scheduleId);
+      return result.ok ? null : { kind: "error", message: t.errors[result.error] };
+    },
+    null,
+  );
+
+  return (
+    <form
+      action={formAction}
+      onSubmit={(event) => {
+        if (!window.confirm(fill(t.confirmNotCollected, { floor }))) event.preventDefault();
+      }}
+    >
+      <button type="submit" className="link-button" disabled={pending}>
+        {pending ? t.saving : t.markNotCollected}
+      </button>
+      <FeedbackMessage feedback={feedback} />
     </form>
   );
 }

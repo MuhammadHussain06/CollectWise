@@ -1,5 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { DASHBOARD_PASSWORD } from "../playwright.config";
+import { COLLECTOR_PIN, DASHBOARD_PASSWORD } from "../playwright.config";
+
+async function enterPin(page: Page, pin = COLLECTOR_PIN) {
+  await page.goto("/checkin");
+  await page.getByLabel("Collector PIN").fill(pin);
+  await page.getByRole("button", { name: "Continue" }).click();
+}
 
 async function signIn(page: Page, password = DASHBOARD_PASSWORD) {
   await page.goto("/dashboard");
@@ -17,14 +23,20 @@ test.describe.serial("CollectWise", () => {
     await page.getByRole("button", { name: "Bahasa Melayu" }).click();
     await expect(page.getByRole("heading", { name: "Kutipan sampah, Blok 2" })).toBeVisible();
     await page.getByRole("link", { name: /Saya pengutip sampah/ }).click();
-    await expect(page.getByRole("heading", { name: "Rekod kutipan" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Masukkan PIN pengutip" })).toBeVisible();
 
     await page.getByRole("button", { name: "English" }).click();
-    await expect(page.getByRole("heading", { name: "Collector check-in" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Enter the collector PIN" })).toBeVisible();
+  });
+
+  test("check-in rejects a wrong PIN", async ({ page }) => {
+    await enterPin(page, "000000");
+    await expect(page.getByText("That PIN is not correct. Try again.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Jun Liang" })).toHaveCount(0);
   });
 
   test("collector marks a floor, undoes it, then marks it again", async ({ page }) => {
-    await page.goto("/checkin");
+    await enterPin(page);
     await page.getByRole("button", { name: "Jun Liang" }).click();
     await expect(page.getByText("0 of 5 floors collected")).toBeVisible();
 
@@ -67,6 +79,10 @@ test.describe.serial("CollectWise", () => {
     await addForm.getByLabel("Start time").fill("20:00");
     await addForm.getByRole("button", { name: "Add a collection" }).click();
     await expect(addForm.getByText("Saved.")).toBeVisible();
+
+    page.once("dialog", (dialog) => dialog.accept());
+    await today.getByRole("row", { name: /Demo Floor 2/ }).getByRole("button", { name: "Mark as not collected" }).click();
+    await expect(today.getByRole("row", { name: /Demo Floor 2/ })).toContainText("Not collected yet");
 
     await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page.getByLabel("Dashboard password")).toBeVisible();

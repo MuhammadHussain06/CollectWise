@@ -209,6 +209,28 @@ describe.skipIf(!DATABASE_URL)("database schema", () => {
     });
   });
 
+  describe("cw_reopen_collection", () => {
+    it("reopens a collected floor at any time", async () => {
+      const scheduleId = await newSchedule();
+      const { log_id } = await one<{ log_id: number }>("select cw_collector_checkin($1, 43) as log_id", [scheduleId]);
+      await client.query("update cw_collection_logs set checkin_time = now() - interval '2 hours' where log_id = $1", [
+        log_id,
+      ]);
+
+      await client.query("select cw_reopen_collection($1)", [scheduleId]);
+
+      expect(await one("select schedule_status from cw_collection_schedules where schedule_id = $1", [scheduleId]))
+        .toEqual({ schedule_status: "SCHEDULED" });
+    });
+
+    it("refuses a floor that is not collected", async () => {
+      const scheduleId = await newSchedule();
+      await expect(client.query("select cw_reopen_collection($1)", [scheduleId])).rejects.toThrow(
+        "This collection is not marked as collected.",
+      );
+    });
+  });
+
   describe("cw_update_report_status", () => {
     it("records the resolution time when resolved", async () => {
       await client.query("select cw_update_report_status(2, 'RESOLVED', 45, 'Bin replaced')");
