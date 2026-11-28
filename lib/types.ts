@@ -25,9 +25,12 @@ export type DashboardSummary = {
 export type MissedReport = {
   report_id: number;
   resident_id: number;
-  floor_id: number;
+  resident_name: string;
+  floor_id: number | null;
+  floor_label: string | null;
   schedule_id: number | null;
-  description: string;
+  report_category: "Uncollected Garbage" | "Overflowing Bin" | "Illegal Dumping" | "Damaged Bin" | "Other";
+  description: string | null;
   report_status: "PENDING" | "IN_PROGRESS" | "RESOLVED" | "REJECTED";
   reported_at: string;
   resolved_at: string | null;
@@ -37,4 +40,21 @@ export type MissedReport = {
 export type Collector = {
   user_id: number;
   full_name: string;
+};
+
+export type CollectionSchedule = {
+  schedule_id: number;
+  floor_id: number;
+  collection_date: string;
+  start_time: string;
+  end_time: string | null;
+  schedule_status: "SCHEDULED" | "COMPLETED" | "CANCELLED";
+  notes: string | null;
+  floor: { floor_number: number; floor_label: string };
+};
+
+export type ActiveFloor = {
+  floor_id: number;
+  floor_number: number;
+  floor_label: string;
 };

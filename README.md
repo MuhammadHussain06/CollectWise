@@ -47,9 +47,14 @@ What got kept and dropped is in [docs/apex-reference.md](docs/apex-reference.md)
 - `cw_collection_logs` check-ins, one per schedule
 - `cw_missed_reports` missed collection reports + when they got resolved
 - `cw_notification_logs` every SMS sent
+- `cw_app_settings` the global reminder lead time (starts at 60 minutes)
 
 Views: `cw_v_floor_progress` (each floor today: pending/completed) and `cw_v_dashboard_summary` (today's counts).
 Functions: `cw_collector_checkin` and `cw_update_report_status`.
+
+The JMB dashboard manages dated floor collection slots, the global reminder lead time, missed reports, and manual SMS alerts to all active residents or selected floors. Reminder sends are logged per resident and collection slot to prevent duplicate messages.
+
+The server actions in `app/actions.ts` back the dashboard controls: `checkIn` takes a schedule ID and collector ID; `saveCollectionSchedule` accepts `floor_id`, `collection_date` (`YYYY-MM-DD`), `start_time` and optional `end_time` (`HH:mm`, Malaysian time), optional `notes`, and an optional `schedule_id` to edit an existing slot; `cancelCollectionSchedule` takes a schedule ID; `updateReminderLeadMinutes` accepts `reminder_lead_minutes`; `sendManualAlert` accepts `message`, `recipient_scope` (`all` or `floors`), and repeated `floor_ids` when scope is `floors`, returning sent/failed counts; `resolveReport` takes a report ID and optional notes. Dashboard reads and writes require the shared-password session.
 
 ## Setup
 
@@ -57,6 +62,18 @@ Functions: `cw_collector_checkin` and `cw_update_report_status`.
 2. Make a Supabase project, then in its SQL Editor run `supabase/schema.sql`, `seed.sql`, `data.sql` in that order
 3. Copy `.env.example` to `.env.local` and fill it in (ask in the group, don't commit it)
 4. `npm run dev` and open http://localhost:3000
+
+For an existing database created before the reminder-setting change, apply `supabase/migrations/20261128000000_backend_settings.sql` once. Do not rerun `schema.sql` on an existing database.
+
+For local development with Docker, run `npx --yes supabase@3.4.0 start`, then from the repo root in WSL apply the SQL files in order:
+
+```
+docker exec -i supabase_db_CollectWise psql -v ON_ERROR_STOP=1 -U postgres -d postgres < supabase/schema.sql
+docker exec -i supabase_db_CollectWise psql -v ON_ERROR_STOP=1 -U postgres -d postgres < supabase/seed.sql
+docker exec -i supabase_db_CollectWise psql -v ON_ERROR_STOP=1 -U postgres -d postgres < supabase/data.sql
+```
+
+Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in `.env.local` using the `API_URL` and `SERVICE_ROLE_KEY` values from `npx --yes supabase@3.4.0 status -o env`. Local SQL files are applied manually; the local config does not auto-seed them.
 
 ## textbee (SMS)
 

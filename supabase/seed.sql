@@ -5,3 +5,6 @@ insert into cw_roles (role_id, role_code, role_name) values
   (3, 'MANAGEMENT', 'Management / JMB'),
   (4, 'ADMIN',      'System Administrator');
 select setval(pg_get_serial_sequence('cw_roles', 'role_id'), 4);
+
+insert into cw_app_settings (singleton, reminder_lead_minutes)
+values (true, 60);
