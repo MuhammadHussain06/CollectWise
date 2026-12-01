@@ -57,9 +57,9 @@ describe.skipIf(!DATABASE_URL)("database schema", () => {
     });
 
     it("seeds the global reminder lead-time setting", async () => {
-      expect(await one("select reminder_lead_minutes from cw_app_settings where singleton")).toEqual({
-        reminder_lead_minutes: 60,
-      });
+      expect(
+        await one("select reminder_lead_minutes, reminders_enabled, collected_sms_enabled from cw_app_settings where singleton"),
+      ).toEqual({ reminder_lead_minutes: 60, reminders_enabled: true, collected_sms_enabled: true });
     });
 
     it("has the 6 floors, with floor 6 inactive", async () => {
@@ -228,6 +228,40 @@ describe.skipIf(!DATABASE_URL)("database schema", () => {
       await expect(client.query("select cw_reopen_collection($1)", [scheduleId])).rejects.toThrow(
         "This collection is not marked as collected.",
       );
+    });
+  });
+
+  describe("cw_collected_notices_due", () => {
+    async function checkIn(floorId: number, ago: string) {
+      const scheduleId = await newSchedule(floorId);
+      const { log_id } = await one<{ log_id: number }>("select cw_collector_checkin($1, 43) as log_id", [scheduleId]);
+      await client.query("update cw_collection_logs set checkin_time = now() - $2::interval where log_id = $1", [
+        log_id,
+        ago,
+      ]);
+      return log_id;
+    }
+
+    it("lists residents with numbers once the undo window has passed", async () => {
+      const logId = await checkIn(22, "2 minutes");
+
+      const { rows } = await client.query("select log_id, user_id, floor_number from cw_collected_notices_due($1)", [logId]);
+      expect(rows).toEqual([{ log_id: logId, user_id: 46, floor_number: 3 }]);
+    });
+
+    it("skips check-ins still in the undo window, old check-ins and residents already texted", async () => {
+      const recent = await checkIn(22, "5 seconds");
+      const old = await checkIn(22, "2 hours");
+      const texted = await checkIn(22, "2 minutes");
+      await client.query(
+        `insert into cw_notification_logs (user_id, message_text, idempotency_key)
+         values (46, 'sent', 'collection-done:' || $1 || ':46')`,
+        [texted],
+      );
+
+      for (const logId of [recent, old, texted]) {
+        expect((await client.query("select * from cw_collected_notices_due($1)", [logId])).rows).toEqual([]);
+      }
     });
   });
 

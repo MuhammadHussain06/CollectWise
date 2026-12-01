@@ -5,7 +5,8 @@ type Result = { data: unknown; error: { message: string } | null };
 type Filter = { column: string; value: unknown };
 
 const fake = vi.hoisted(() => ({
-  setting: { reminder_lead_minutes: 60 },
+  setting: { reminder_lead_minutes: 60, reminders_enabled: true, collected_sms_enabled: true } as Row,
+  due: [] as Row[],
   schedules: [] as Row[],
   residents: [] as Row[],
   notifications: new Map<string, Row>(),
@@ -103,7 +104,10 @@ class QueryBuilder implements PromiseLike<Result> {
 }
 
 vi.mock("@/lib/db", () => ({
-  db: { from: (table: string) => new QueryBuilder(table) },
+  db: {
+    from: (table: string) => new QueryBuilder(table),
+    rpc: () => Promise.resolve({ data: fake.due, error: null }),
+  },
 }));
 vi.mock("@/lib/sms", () => ({ sendSms: fake.sendSms }));
 
@@ -119,13 +123,15 @@ describe("GET /api/cron/alerts", () => {
   beforeEach(() => {
     vi.stubEnv("CRON_SECRET", "cron-secret");
     vi.useFakeTimers({ now: new Date("2026-11-28T12:00:00.000Z"), toFake: ["Date"] });
-    fake.setting = { reminder_lead_minutes: 60 };
+    fake.setting = { reminder_lead_minutes: 60, reminders_enabled: true, collected_sms_enabled: true };
+    fake.due = [];
     fake.schedules = [
       {
         schedule_id: 7,
         floor_id: 22,
         collection_date: "2026-11-28",
         start_time: "2026-11-28T13:00:00.000Z",
+        floor: { floor_number: 3 },
       },
     ];
     fake.residents = [
@@ -146,15 +152,16 @@ describe("GET /api/cron/alerts", () => {
     expect((await GET(request())).status).toBe(503);
   });
 
-  it("sends once per resident and uses the atomic idempotency key on retry", async () => {
+  it("sends a bilingual reminder once per resident and skips on retry", async () => {
     const first = await GET(request());
     expect(first.status).toBe(200);
-    expect(await first.json()).toMatchObject({ schedules: 1, sent: 2, failed: 0, skipped: 0 });
+    expect((await first.json()).reminders).toMatchObject({ schedules: 1, sent: 2, failed: 0, skipped: 0 });
     expect(fake.sendSms).toHaveBeenCalledTimes(2);
+    expect(fake.sendSms.mock.calls[0][1]).toContain("Sampah Tingkat 3 akan dikutip pada 9:00 malam, 28 Nov.");
     expect([...fake.notifications.keys()]).toEqual(["collection-reminder:7:46", "collection-reminder:7:61"]);
 
     const retry = await GET(request());
-    expect(await retry.json()).toMatchObject({ sent: 0, skipped: 2 });
+    expect((await retry.json()).reminders).toMatchObject({ sent: 0, skipped: 2 });
     expect(fake.sendSms).toHaveBeenCalledTimes(2);
   });
 
@@ -163,7 +170,33 @@ describe("GET /api/cron/alerts", () => {
 
     const response = await GET(request());
 
-    expect(await response.json()).toMatchObject({ sent: 0, failed: 2 });
+    expect((await response.json()).reminders).toMatchObject({ sent: 0, failed: 2 });
     expect([...fake.notifications.values()].map((row) => row.delivery_status)).toEqual(["FAILED", "FAILED"]);
+  });
+
+  it("sends due collected SMS once", async () => {
+    fake.schedules = [];
+    fake.due = [
+      {
+        log_id: 5,
+        schedule_id: 7,
+        user_id: 46,
+        phone_number: "+60123456777",
+        floor_number: 3,
+        checkin_time: "2026-11-28T12:33:00.000Z",
+      },
+    ];
+
+    expect((await (await GET(request())).json()).collected).toEqual({ sent: 1, failed: 0, skipped: 0 });
+    expect(fake.sendSms).toHaveBeenCalledWith("+60123456777", expect.stringContaining("Floor 3 garbage was collected at 8:33 pm."));
+    expect((await (await GET(request())).json()).collected).toEqual({ sent: 0, failed: 0, skipped: 1 });
+  });
+
+  it("sends nothing when automatic SMS are switched off", async () => {
+    fake.setting = { reminder_lead_minutes: 60, reminders_enabled: false, collected_sms_enabled: false };
+    fake.due = [{ log_id: 5, schedule_id: 7, user_id: 46, phone_number: "+60123456777", floor_number: 3, checkin_time: "2026-11-28T12:33:00.000Z" }];
+
+    expect(await (await GET(request())).json()).toEqual({ reminders: { disabled: true }, collected: { disabled: true } });
+    expect(fake.sendSms).not.toHaveBeenCalled();
   });
 });

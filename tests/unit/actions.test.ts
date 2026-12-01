@@ -13,6 +13,9 @@ const fake = vi.hoisted(() => ({
   requireCollectorSession: vi.fn(),
   rpc: vi.fn(),
   sendSms: vi.fn(),
+  after: vi.fn(),
+  userWrites: [] as { operation: string; row: Row; filters: Filter[] }[],
+  userInsertError: null as { code: string; message: string } | null,
 }));
 
 class ActionQuery implements PromiseLike<Result> {
@@ -60,6 +63,10 @@ class ActionQuery implements PromiseLike<Result> {
     return Promise.resolve(this.execute());
   }
 
+  maybeSingle(): Promise<Result> {
+    return Promise.resolve(this.execute());
+  }
+
   then<TResult1 = Result, TResult2 = never>(
     onfulfilled?: ((value: Result) => TResult1 | PromiseLike<TResult1>) | null,
     onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
@@ -69,6 +76,11 @@ class ActionQuery implements PromiseLike<Result> {
 
   private execute(): Result {
     fake.dbCalls.push(`${this.table}:${this.operation}`);
+    if (this.table === "cw_users" && this.operation !== "select") {
+      fake.userWrites.push({ operation: this.operation, row: this.row, filters: this.filters });
+      if (this.operation === "insert") return { data: null, error: fake.userInsertError };
+      return { data: { user_id: 46 }, error: null };
+    }
     if (this.table === "cw_users" && this.operation === "select") {
       const floorFilter = this.filters.find(({ column }) => column === "floor_id")?.value;
       const floorIds = Array.isArray(floorFilter) ? floorFilter : null;
@@ -108,11 +120,22 @@ vi.mock("@/lib/collector-auth", () => ({
   requireCollectorSession: fake.requireCollectorSession,
   setCollectorSession: vi.fn(),
 }));
-vi.mock("@/lib/sms", () => ({ sendSms: fake.sendSms }));
+vi.mock("@/lib/sms", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/sms")>()),
+  sendSms: fake.sendSms,
+}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
+vi.mock("next/server", () => ({ after: fake.after }));
 
-const { checkIn, reopenCollection, saveCollectionSchedule, sendManualAlert, undoCheckIn } = await import("@/app/actions");
+const { checkIn, removePerson, reopenCollection, saveCollectionSchedule, savePerson, sendManualAlert, undoCheckIn } =
+  await import("@/app/actions");
+
+function personForm(fields: Record<string, string>): FormData {
+  const form = new FormData();
+  for (const [key, value] of Object.entries(fields)) form.set(key, value);
+  return form;
+}
 
 describe("server actions", () => {
   beforeEach(() => {
@@ -126,6 +149,9 @@ describe("server actions", () => {
     fake.requireDashboardSession.mockReset().mockResolvedValue(undefined);
     fake.requireCollectorSession.mockReset().mockResolvedValue(undefined);
     fake.rpc.mockReset().mockResolvedValue({ error: null });
+    fake.after.mockReset();
+    fake.userWrites = [];
+    fake.userInsertError = null;
     fake.sendSms
       .mockReset()
       .mockResolvedValueOnce({ ok: true, providerRef: "batch-1" })
@@ -158,6 +184,48 @@ describe("server actions", () => {
   it("rejects an invalid check-in ID without calling the database", async () => {
     await expect(undoCheckIn(0, 43)).rejects.toThrow("Choose a valid check-in.");
     expect(fake.rpc).not.toHaveBeenCalled();
+  });
+
+  it("schedules the collected SMS after a check-in", async () => {
+    fake.rpc.mockResolvedValueOnce({ data: 9, error: null });
+
+    await expect(checkIn(7, 43)).resolves.toBe(9);
+    expect(fake.after).toHaveBeenCalledTimes(1);
+  });
+
+  it("adds a collector with a normalised number and no floor", async () => {
+    await savePerson(personForm({ role: "collector", full_name: " Siti Aminah ", phone_number: "012-345 6700" }));
+
+    expect(fake.userWrites).toEqual([
+      expect.objectContaining({
+        operation: "insert",
+        row: { full_name: "Siti Aminah", phone_number: "+60123456700", floor_id: null, role_id: 2, account_status: "ACTIVE" },
+      }),
+    ]);
+  });
+
+  it("rejects bad numbers, residents without numbers and duplicate numbers", async () => {
+    await expect(
+      savePerson(personForm({ role: "collector", full_name: "Ali", phone_number: "12345" })),
+    ).rejects.toThrow("Enter a Malaysian mobile number, like 012-345 6789.");
+    await expect(savePerson(personForm({ role: "resident", full_name: "Ali", floor_id: "22" }))).rejects.toThrow(
+      "Residents need a mobile number.",
+    );
+
+    fake.userInsertError = { code: "23505", message: "duplicate key value" };
+    await expect(
+      savePerson(personForm({ role: "collector", full_name: "Ali", phone_number: "0123456700" })),
+    ).rejects.toThrow("This phone number is already registered.");
+  });
+
+  it("removes a person by deactivating them and clearing their number", async () => {
+    await removePerson(46);
+
+    expect(fake.userWrites[0]).toMatchObject({
+      operation: "update",
+      row: { account_status: "INACTIVE", phone_number: null, email: null },
+    });
+    expect(fake.userWrites[0].filters).toContainEqual({ column: "role_id", value: [1, 2] });
   });
 
   it("does not check in without a collector session", async () => {

@@ -88,6 +88,21 @@ test.describe.serial("CollectWise", () => {
     await expect(page.getByLabel("Dashboard password")).toBeVisible();
   });
 
+  test("JMB adds a collector who then appears on check-in", async ({ page }) => {
+    await signIn(page);
+    const people = page.getByRole("region", { name: "Residents and collectors" });
+    await expect(people.getByText("+60123456777")).toBeVisible();
+
+    const addCollector = people.locator("details").filter({ has: page.locator("summary", { hasText: "Add collector" }) });
+    await addCollector.locator("summary").click();
+    await addCollector.getByLabel("Name", { exact: true }).fill("Siti Aminah");
+    await addCollector.getByRole("button", { name: "Add collector" }).click();
+    await expect(people.getByText("Siti Aminah")).toBeVisible();
+
+    await enterPin(page);
+    await expect(page.getByRole("button", { name: "Siti Aminah" })).toBeVisible();
+  });
+
   test("dashboard data requires sign-in", async ({ page }) => {
     await page.goto("/dashboard");
     await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();

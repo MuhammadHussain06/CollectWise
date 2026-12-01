@@ -3,7 +3,8 @@ import {
   getCollectionSchedules,
   getDashboardSummary,
   getOpenReports,
-  getReminderLeadMinutes,
+  getPeople,
+  getSmsSettings,
   getTodaysFloors,
   loginDashboard,
   logoutDashboard,
@@ -13,9 +14,10 @@ import { AlertIcon, CheckIcon, ClockIcon, CrossIcon } from "../components/icons"
 import {
   CollectionScheduleManager,
   ManualAlertForm,
-  ReminderLeadForm,
+  PeopleManager,
   ReopenCollectionButton,
   ReportsList,
+  SmsSettingsForm,
 } from "./dashboard-controls";
 import { hasDashboardSession } from "@/lib/dashboard-auth";
 import { fill, formatDate, formatTime } from "@/lib/i18n";
@@ -74,13 +76,14 @@ export default async function DashboardPage({
 
   const today = todayInMalaysia();
   const selectedDate = validDate(params.date, today);
-  const [summary, todaysFloors, schedules, activeFloors, reports, reminderLeadMinutes] = await Promise.all([
+  const [summary, todaysFloors, schedules, activeFloors, reports, smsSettings, people] = await Promise.all([
     getDashboardSummary(),
     getTodaysFloors(),
     getCollectionSchedules(selectedDate),
     getActiveFloors(),
     getOpenReports(),
-    getReminderLeadMinutes(),
+    getSmsSettings(),
+    getPeople(),
   ]);
 
   return (
@@ -173,11 +176,12 @@ export default async function DashboardPage({
         today={today}
         schedules={schedules}
       />
+      <PeopleManager lang={lang} people={people} floors={activeFloors} />
       <ManualAlertForm lang={lang} floors={activeFloors} />
 
       <section className="panel" aria-labelledby="reminder-heading">
         <h2 id="reminder-heading">{t.reminderTitle}</h2>
-        <ReminderLeadForm lang={lang} minutes={reminderLeadMinutes} />
+        <SmsSettingsForm lang={lang} settings={smsSettings} />
       </section>
     </>
   );

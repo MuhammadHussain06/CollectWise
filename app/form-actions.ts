@@ -4,12 +4,14 @@ import { unstable_rethrow } from "next/navigation";
 import {
   cancelCollectionSchedule,
   checkIn,
+  removePerson,
   reopenCollection,
   resolveReport,
+  savePerson,
   saveCollectionSchedule,
   sendManualAlert,
   undoCheckIn,
-  updateReminderLeadMinutes,
+  updateSmsSettings,
 } from "./actions";
 import { toUserError, type ActionResult } from "@/lib/errors";
 
@@ -42,8 +44,8 @@ export async function cancelScheduleAction(scheduleId: number) {
   return run("cancelCollectionSchedule", () => cancelCollectionSchedule(scheduleId));
 }
 
-export async function updateReminderAction(formData: FormData) {
-  return run("updateReminderLeadMinutes", () => updateReminderLeadMinutes(formData));
+export async function updateSmsSettingsAction(formData: FormData) {
+  return run("updateSmsSettings", () => updateSmsSettings(formData));
 }
 
 export async function sendManualAlertAction(formData: FormData) {
@@ -56,4 +58,12 @@ export async function resolveReportAction(reportId: number, notes: string) {
 
 export async function reopenCollectionAction(scheduleId: number) {
   return run("reopenCollection", () => reopenCollection(scheduleId));
+}
+
+export async function savePersonAction(formData: FormData) {
+  return run("savePerson", () => savePerson(formData));
+}
+
+export async function removePersonAction(userId: number) {
+  return run("removePerson", () => removePerson(userId));
 }

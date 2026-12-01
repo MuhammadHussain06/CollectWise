@@ -5,7 +5,10 @@ const actions = vi.hoisted(() => ({
   undoCheckIn: vi.fn(),
   saveCollectionSchedule: vi.fn(),
   cancelCollectionSchedule: vi.fn(),
-  updateReminderLeadMinutes: vi.fn(),
+  updateSmsSettings: vi.fn(),
+  savePerson: vi.fn(),
+  removePerson: vi.fn(),
+  reopenCollection: vi.fn(),
   sendManualAlert: vi.fn(),
   resolveReport: vi.fn(),
 }));
