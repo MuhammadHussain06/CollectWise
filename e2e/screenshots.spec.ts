@@ -25,7 +25,7 @@ for (const lang of ["en", "ms"] as const) {
       await shoot(page, `2-checkin-pin-${tag}`);
       await page.locator('input[name="pin"]').fill(COLLECTOR_PIN);
       await page.locator('form button[type="submit"]').last().click();
-      await page.waitForURL("**/checkin");
+      await page.locator('input[name="pin"]').waitFor({ state: "detached" });
       await page.evaluate(() => window.localStorage.removeItem("cw-collector"));
       await page.reload();
       await shoot(page, `2-checkin-names-${tag}`);
