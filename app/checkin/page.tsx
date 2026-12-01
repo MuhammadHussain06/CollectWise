@@ -7,6 +7,8 @@ import { getLang } from "@/lib/lang";
 import { todayInMalaysia } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
+// Check-ins wait out the undo window before texting residents.
+export const maxDuration = 60;
 
 export default async function CheckinPage({ searchParams }: { searchParams: Promise<{ pin?: string }> }) {
   const [{ lang, t }, hasSession, params] = await Promise.all([getLang(), hasCollectorSession(), searchParams]);

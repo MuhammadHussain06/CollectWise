@@ -21,6 +21,12 @@ export const USER_ERRORS = [
   "Messages must be 1000 characters or fewer.",
   "Resolution notes are too long.",
   "Schedule notes are too long.",
+  "Enter a name.",
+  "Names must be 100 characters or fewer.",
+  "Enter a Malaysian mobile number, like 012-345 6789.",
+  "Residents need a mobile number.",
+  "This phone number is already registered.",
+  "This person is no longer listed.",
 ] as const;
 
 export type UserError = (typeof USER_ERRORS)[number] | "GENERIC";

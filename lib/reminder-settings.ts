@@ -1,5 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
+import type { SmsSettings } from "@/lib/types";
+
 
 export function validateReminderLeadMinutes(value: number): number {
   if (!Number.isSafeInteger(value) || value < 1 || value > 10080) {
@@ -8,15 +10,26 @@ export function validateReminderLeadMinutes(value: number): number {
   return value;
 }
 
-export async function readReminderLeadMinutes(): Promise<number> {
+export async function readSmsSettings(): Promise<SmsSettings> {
   const { data, error } = await db
     .from("cw_app_settings")
-    .select("reminder_lead_minutes")
+    .select("reminder_lead_minutes, reminders_enabled, collected_sms_enabled")
     .eq("singleton", true)
     .maybeSingle();
   if (error) throw new Error(error.message);
-  if (data) return validateReminderLeadMinutes(data.reminder_lead_minutes);
+  if (data) {
+    return {
+      reminderLeadMinutes: validateReminderLeadMinutes(data.reminder_lead_minutes),
+      remindersEnabled: data.reminders_enabled,
+      collectedSmsEnabled: data.collected_sms_enabled,
+    };
+  }
 
   const configured = process.env.ALERT_LEAD_MINUTES;
-  return configured === undefined || configured === "" ? 60 : validateReminderLeadMinutes(Number(configured));
+  return {
+    reminderLeadMinutes:
+      configured === undefined || configured === "" ? 60 : validateReminderLeadMinutes(Number(configured)),
+    remindersEnabled: true,
+    collectedSmsEnabled: true,
+  };
 }

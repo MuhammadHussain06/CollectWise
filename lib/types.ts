@@ -58,3 +58,17 @@ export type ActiveFloor = {
   floor_number: number;
   floor_label: string;
 };
+
+export type Person = {
+  user_id: number;
+  full_name: string;
+  phone_number: string | null;
+  role_id: 1 | 2;
+  floor_id: number | null;
+};
+
+export type SmsSettings = {
+  reminderLeadMinutes: number;
+  remindersEnabled: boolean;
+  collectedSmsEnabled: boolean;
+};

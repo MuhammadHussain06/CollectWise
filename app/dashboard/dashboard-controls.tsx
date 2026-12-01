@@ -3,16 +3,18 @@
 import { useActionState, useState } from "react";
 import {
   cancelScheduleAction,
+  removePersonAction,
   reopenCollectionAction,
   resolveReportAction,
+  savePersonAction,
   saveScheduleAction,
   sendManualAlertAction,
-  updateReminderAction,
+  updateSmsSettingsAction,
 } from "../form-actions";
 import { AlertIcon, CheckIcon } from "../components/icons";
 import type { ActionResult } from "@/lib/errors";
 import { DICTS, fill, formatDate, formatDateTime, formatTime, type Dict, type Lang } from "@/lib/i18n";
-import type { ActiveFloor, CollectionSchedule, MissedReport } from "@/lib/types";
+import type { ActiveFloor, CollectionSchedule, MissedReport, Person, SmsSettings } from "@/lib/types";
 
 type Feedback = { kind: "success" | "error"; message: string } | null;
 
@@ -40,18 +42,33 @@ function inputTime(value: string | null): string {
   }).format(new Date(value));
 }
 
-export function ReminderLeadForm({ lang, minutes }: { lang: Lang; minutes: number }) {
+export function SmsSettingsForm({ lang, settings }: { lang: Lang; settings: SmsSettings }) {
   const t = DICTS[lang];
   const [feedback, formAction, pending] = useActionState(
-    async (_previous: Feedback, formData: FormData) => toFeedback(t, await updateReminderAction(formData), () => t.saved),
+    async (_previous: Feedback, formData: FormData) => toFeedback(t, await updateSmsSettingsAction(formData), () => t.saved),
     null,
   );
 
   return (
-    <form action={formAction} className="inline-form">
+    <form action={formAction}>
+      <label className="choice">
+        <input name="reminders_enabled" type="checkbox" defaultChecked={settings.remindersEnabled} />
+        {t.remindersEnabled}
+      </label>
       <label className="field">
         {t.reminderLabel} ({t.minutes})
-        <input name="reminder_lead_minutes" type="number" min={1} max={10080} defaultValue={minutes} required />
+        <input
+          name="reminder_lead_minutes"
+          type="number"
+          min={1}
+          max={10080}
+          defaultValue={settings.reminderLeadMinutes}
+          required
+        />
+      </label>
+      <label className="choice">
+        <input name="collected_sms_enabled" type="checkbox" defaultChecked={settings.collectedSmsEnabled} />
+        {t.collectedSmsEnabled}
       </label>
       <button type="submit" className="button" disabled={pending}>
         {pending ? t.saving : t.save}
@@ -361,5 +378,177 @@ export function ReopenCollectionButton({ lang, scheduleId, floor }: { lang: Lang
       </button>
       <FeedbackMessage feedback={feedback} />
     </form>
+  );
+}
+
+function PersonForm({
+  lang,
+  role,
+  floors,
+  person,
+}: {
+  lang: Lang;
+  role: "resident" | "collector";
+  floors: ActiveFloor[];
+  person?: Person;
+}) {
+  const t = DICTS[lang];
+  const [feedback, formAction, pending] = useActionState(
+    async (_previous: Feedback, formData: FormData) => toFeedback(t, await savePersonAction(formData), () => t.saved),
+    null,
+  );
+  const floorValue = floors.some((floor) => floor.floor_id === person?.floor_id) ? String(person?.floor_id) : "";
+
+  return (
+    <form action={formAction}>
+      {person ? <input name="user_id" type="hidden" value={person.user_id} /> : null}
+      <input name="role" type="hidden" value={role} />
+      <div className="form-grid">
+        <label className="field">
+          {t.personName}
+          <input name="full_name" type="text" maxLength={100} defaultValue={person?.full_name ?? ""} required />
+        </label>
+        <label className="field">
+          {role === "resident" ? t.mobileNumber : t.mobileNumberOptional}
+          <input
+            name="phone_number"
+            type="tel"
+            inputMode="tel"
+            placeholder="012-345 6789"
+            maxLength={20}
+            defaultValue={person?.phone_number ?? ""}
+            required={role === "resident"}
+          />
+        </label>
+        {role === "resident" ? (
+          <label className="field">
+            {t.floor}
+            <select name="floor_id" defaultValue={floorValue} required>
+              <option value="" disabled>
+                {t.chooseFloor}
+              </option>
+              {floors.map((floor) => (
+                <option key={floor.floor_id} value={floor.floor_id}>
+                  {floor.floor_label}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+      </div>
+      <button type="submit" className="button" disabled={pending}>
+        {pending ? t.saving : person ? t.save : role === "resident" ? t.addResident : t.addCollector}
+      </button>
+      <FeedbackMessage feedback={feedback} />
+    </form>
+  );
+}
+
+function RemovePersonButton({ lang, person }: { lang: Lang; person: Person }) {
+  const t = DICTS[lang];
+  const [feedback, formAction, pending] = useActionState(async (): Promise<Feedback> => {
+    const result = await removePersonAction(person.user_id);
+    return result.ok ? null : { kind: "error", message: t.errors[result.error] };
+  }, null);
+
+  return (
+    <form
+      action={formAction}
+      onSubmit={(event) => {
+        if (!window.confirm(fill(t.confirmRemove, { name: person.full_name }))) event.preventDefault();
+      }}
+    >
+      <button type="submit" className="button danger" disabled={pending}>
+        {pending ? t.saving : t.remove}
+      </button>
+      <FeedbackMessage feedback={feedback} />
+    </form>
+  );
+}
+
+function PersonItem({ lang, person, floors }: { lang: Lang; person: Person; floors: ActiveFloor[] }) {
+  const t = DICTS[lang];
+  return (
+    <li>
+      <div className="item-head">
+        <strong>{person.full_name}</strong>
+        <span className="muted">{person.phone_number ?? t.noNumber}</span>
+      </div>
+      <details>
+        <summary>{t.edit}</summary>
+        <PersonForm
+          key={`${person.full_name}|${person.phone_number}|${person.floor_id}`}
+          lang={lang}
+          role={person.role_id === 2 ? "collector" : "resident"}
+          floors={floors}
+          person={person}
+        />
+        <div style={{ marginTop: "1rem" }}>
+          <RemovePersonButton lang={lang} person={person} />
+        </div>
+      </details>
+    </li>
+  );
+}
+
+export function PeopleManager({ lang, people, floors }: { lang: Lang; people: Person[]; floors: ActiveFloor[] }) {
+  const t = DICTS[lang];
+  const collectors = people.filter((person) => person.role_id === 2);
+  const residents = people.filter((person) => person.role_id === 1);
+  const unplaced = residents.filter((person) => !floors.some((floor) => floor.floor_id === person.floor_id));
+
+  return (
+    <section className="panel" aria-labelledby="people-heading">
+      <h2 id="people-heading">{t.peopleTitle}</h2>
+      <p className="muted">{t.peopleIntro}</p>
+
+      <h3 style={{ marginTop: "1.5rem" }}>{t.collectorsTitle}</h3>
+      {collectors.length ? (
+        <ul className="item-list">
+          {collectors.map((person) => (
+            <PersonItem key={person.user_id} lang={lang} person={person} floors={floors} />
+          ))}
+        </ul>
+      ) : (
+        <p className="muted">{t.noCollectorsYet}</p>
+      )}
+      <details>
+        <summary>{t.addCollector}</summary>
+        <PersonForm lang={lang} role="collector" floors={floors} />
+      </details>
+
+      <h3 style={{ marginTop: "1.5rem" }}>{t.residentsByFloor}</h3>
+      {floors.map((floor) => {
+        const onFloor = residents.filter((person) => person.floor_id === floor.floor_id);
+        return (
+          <div key={floor.floor_id} style={{ marginTop: "1rem" }}>
+            <h4>{floor.floor_label}</h4>
+            {onFloor.length ? (
+              <ul className="item-list">
+                {onFloor.map((person) => (
+                  <PersonItem key={person.user_id} lang={lang} person={person} floors={floors} />
+                ))}
+              </ul>
+            ) : (
+              <p className="muted">{t.noResidents}</p>
+            )}
+          </div>
+        );
+      })}
+      {unplaced.length ? (
+        <div style={{ marginTop: "1rem" }}>
+          <h4>{t.chooseFloor}</h4>
+          <ul className="item-list">
+            {unplaced.map((person) => (
+              <PersonItem key={person.user_id} lang={lang} person={person} floors={floors} />
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      <details style={{ marginTop: "1rem" }}>
+        <summary>{t.addResident}</summary>
+        <PersonForm lang={lang} role="resident" floors={floors} />
+      </details>
+    </section>
   );
 }

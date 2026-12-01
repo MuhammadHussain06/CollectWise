@@ -4,14 +4,26 @@ import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
+import { COLLECTED_NOTICE_DELAY_MS, sendCollectedNotices } from "@/lib/collected-notices";
 import { requireCollectorSession, setCollectorSession } from "@/lib/collector-auth";
 import { clearDashboardSession, requireDashboardSession, setDashboardSession } from "@/lib/dashboard-auth";
 import { db } from "@/lib/db";
 import { clearLoginFailures, isLoginBlocked, recordLoginFailure } from "@/lib/login-limit";
-import { readReminderLeadMinutes, validateReminderLeadMinutes } from "@/lib/reminder-settings";
+import { readSmsSettings, validateReminderLeadMinutes } from "@/lib/reminder-settings";
+import { normalizePhone } from "@/lib/sms";
 import { sendSms } from "@/lib/sms";
 import { todayInMalaysia } from "@/lib/time";
-import type { ActiveFloor, CollectionSchedule, Collector, DashboardSummary, FloorProgress, MissedReport } from "@/lib/types";
+import type {
+  ActiveFloor,
+  CollectionSchedule,
+  Collector,
+  DashboardSummary,
+  FloorProgress,
+  MissedReport,
+  Person,
+  SmsSettings,
+} from "@/lib/types";
 
 const RESIDENT_ROLE_ID = 1;
 const COLLECTOR_ROLE_ID = 2;
@@ -85,9 +97,15 @@ export async function checkIn(scheduleId: number, collectorId: number): Promise<
     p_remarks: null,
   });
   throwOnError(error);
+  const logId = data as number;
+  // The cron job retries anything this misses.
+  after(async () => {
+    await new Promise((resolve) => setTimeout(resolve, COLLECTED_NOTICE_DELAY_MS));
+    await sendCollectedNotices(logId).catch((err) => console.error("collected notice failed", err));
+  });
   revalidatePath("/checkin");
   revalidatePath("/dashboard");
-  return data as number;
+  return logId;
 }
 
 export async function undoCheckIn(logId: number, collectorId: number): Promise<void> {
@@ -317,20 +335,125 @@ export async function cancelCollectionSchedule(scheduleId: number): Promise<void
   revalidatePath("/checkin");
 }
 
-export async function getReminderLeadMinutes(): Promise<number> {
+export async function getSmsSettings(): Promise<SmsSettings> {
   await requireDashboardSession();
-  return readReminderLeadMinutes();
+  return readSmsSettings();
 }
 
-export async function updateReminderLeadMinutes(formData: FormData): Promise<void> {
+export async function updateSmsSettings(formData: FormData): Promise<void> {
   await requireDashboardSession();
   const minutes = validateReminderLeadMinutes(Number(formData.get("reminder_lead_minutes")));
   const { error } = await db.from("cw_app_settings").upsert(
-    { singleton: true, reminder_lead_minutes: minutes, updated_at: new Date().toISOString() },
+    {
+      singleton: true,
+      reminder_lead_minutes: minutes,
+      reminders_enabled: formData.get("reminders_enabled") === "on",
+      collected_sms_enabled: formData.get("collected_sms_enabled") === "on",
+      updated_at: new Date().toISOString(),
+    },
     { onConflict: "singleton" },
   );
   throwOnError(error);
   revalidatePath("/dashboard");
+}
+
+export async function getPeople(): Promise<Person[]> {
+  await requireDashboardSession();
+  const { data, error } = await db
+    .from("cw_users")
+    .select("user_id, full_name, phone_number, role_id, floor_id")
+    .in("role_id", [RESIDENT_ROLE_ID, COLLECTOR_ROLE_ID])
+    .eq("account_status", "ACTIVE")
+    .order("full_name");
+  throwOnError(error);
+  return (data ?? []) as Person[];
+}
+
+async function personFields(formData: FormData, roleId: number) {
+  const fullName = String(formData.get("full_name") ?? "").trim();
+  if (!fullName) throw new Error("Enter a name.");
+  if (fullName.length > 100) throw new Error("Names must be 100 characters or fewer.");
+
+  const rawPhone = String(formData.get("phone_number") ?? "").trim();
+  let phone: string | null = null;
+  if (rawPhone) {
+    phone = normalizePhone(rawPhone);
+    if (!/^\+601\d{8,9}$/.test(phone)) throw new Error("Enter a Malaysian mobile number, like 012-345 6789.");
+  } else if (roleId === RESIDENT_ROLE_ID) {
+    throw new Error("Residents need a mobile number.");
+  }
+
+  let floorId: number | null = null;
+  if (roleId === RESIDENT_ROLE_ID) {
+    floorId = Number(formData.get("floor_id"));
+    if (!Number.isSafeInteger(floorId) || floorId < 1) throw new Error("Choose an active floor.");
+    const { data: floor, error } = await db
+      .from("cw_floors")
+      .select("floor_id")
+      .eq("floor_id", floorId)
+      .eq("is_active", true)
+      .maybeSingle();
+    throwOnError(error);
+    if (!floor) throw new Error("Choose an active floor.");
+  }
+
+  return { full_name: fullName, phone_number: phone, floor_id: floorId };
+}
+
+function throwOnPersonError(error: { code?: string; message: string } | null): void {
+  if (error?.code === "23505") throw new Error("This phone number is already registered.");
+  throwOnError(error);
+}
+
+// Adds a person when user_id is empty, otherwise edits that resident or collector.
+export async function savePerson(formData: FormData): Promise<void> {
+  await requireDashboardSession();
+  const userId = formData.get("user_id") ? Number(formData.get("user_id")) : null;
+
+  if (userId === null) {
+    const roleId = formData.get("role") === "collector" ? COLLECTOR_ROLE_ID : RESIDENT_ROLE_ID;
+    const fields = await personFields(formData, roleId);
+    const { error } = await db.from("cw_users").insert({ ...fields, role_id: roleId, account_status: "ACTIVE" });
+    throwOnPersonError(error);
+  } else {
+    if (!Number.isSafeInteger(userId) || userId < 1) throw new Error("This person is no longer listed.");
+    const { data: person, error: readError } = await db
+      .from("cw_users")
+      .select("role_id")
+      .eq("user_id", userId)
+      .in("role_id", [RESIDENT_ROLE_ID, COLLECTOR_ROLE_ID])
+      .eq("account_status", "ACTIVE")
+      .maybeSingle();
+    throwOnError(readError);
+    if (!person) throw new Error("This person is no longer listed.");
+    const fields = await personFields(formData, person.role_id);
+    const { error } = await db
+      .from("cw_users")
+      .update({ ...fields, updated_at: new Date().toISOString() })
+      .eq("user_id", userId);
+    throwOnPersonError(error);
+  }
+  revalidatePath("/dashboard");
+  revalidatePath("/checkin");
+}
+
+// Kept as an inactive record so past check-ins and reports still show who they belong to.
+// The number is cleared so it stops receiving SMS and can be registered again.
+export async function removePerson(userId: number): Promise<void> {
+  await requireDashboardSession();
+  if (!Number.isSafeInteger(userId) || userId < 1) throw new Error("This person is no longer listed.");
+  const { data, error } = await db
+    .from("cw_users")
+    .update({ account_status: "INACTIVE", phone_number: null, email: null, updated_at: new Date().toISOString() })
+    .eq("user_id", userId)
+    .in("role_id", [RESIDENT_ROLE_ID, COLLECTOR_ROLE_ID])
+    .eq("account_status", "ACTIVE")
+    .select("user_id")
+    .maybeSingle();
+  throwOnError(error);
+  if (!data) throw new Error("This person is no longer listed.");
+  revalidatePath("/dashboard");
+  revalidatePath("/checkin");
 }
 
 export async function sendManualAlert(formData: FormData): Promise<{ sent: number; failed: number }> {
