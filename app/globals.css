@@ -641,3 +641,26 @@ summary {
     display: none;
   }
 }
+
+.time-select {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.time-select legend {
+  padding: 0;
+  margin-bottom: 0.35rem;
+}
+
+.time-select-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.time-select-row select {
+  flex: 1;
+  min-width: 0;
+}
