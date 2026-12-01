@@ -78,6 +78,62 @@ export function SmsSettingsForm({ lang, settings }: { lang: Lang; settings: SmsS
   );
 }
 
+const MINUTES = ["00", "05", "10", "15", "20", "25", "30", "35", "40", "45", "50", "55"];
+
+// Plain dropdowns instead of the phone's clock-dial picker; submits HH:MM (24-hour) like a time input.
+function TimeSelect({
+  lang,
+  name,
+  label,
+  initial,
+  required = false,
+}: {
+  lang: Lang;
+  name: string;
+  label: string;
+  initial: string;
+  required?: boolean;
+}) {
+  const t = DICTS[lang];
+  const [h24, m] = initial ? initial.split(":").map(Number) : [NaN, 0];
+  const [hour, setHour] = useState(Number.isNaN(h24) ? "" : String(h24 % 12 || 12));
+  const [minute, setMinute] = useState(String(m).padStart(2, "0"));
+  const [period, setPeriod] = useState(!Number.isNaN(h24) && h24 >= 12 ? "pm" : "am");
+  const minutes = MINUTES.includes(minute) ? MINUTES : [...MINUTES, minute].sort();
+  const value = hour
+    ? `${String((Number(hour) % 12) + (period === "pm" ? 12 : 0)).padStart(2, "0")}:${minute}`
+    : "";
+
+  return (
+    <fieldset className="field time-select">
+      <legend>{label}</legend>
+      <input type="hidden" name={name} value={value} />
+      <div className="time-select-row">
+        <select aria-label={`${label}: ${t.hour}`} value={hour} onChange={(e) => setHour(e.target.value)} required={required}>
+          <option value="">{required ? t.hour : "–"}</option>
+          {Array.from({ length: 12 }, (_, i) => String(i + 1)).map((h) => (
+            <option key={h} value={h}>
+              {h}
+            </option>
+          ))}
+        </select>
+        <span aria-hidden="true">:</span>
+        <select aria-label={`${label}: ${t.minute}`} value={minute} onChange={(e) => setMinute(e.target.value)}>
+          {minutes.map((mm) => (
+            <option key={mm} value={mm}>
+              {mm}
+            </option>
+          ))}
+        </select>
+        <select aria-label={`${label}: AM/PM`} value={period} onChange={(e) => setPeriod(e.target.value)}>
+          <option value="am">AM</option>
+          <option value="pm">PM</option>
+        </select>
+      </div>
+    </fieldset>
+  );
+}
+
 function ScheduleForm({
   lang,
   floors,
@@ -119,14 +175,8 @@ function ScheduleForm({
           {t.date}
           <input name="collection_date" type="date" min={today} defaultValue={schedule?.collection_date ?? date} required />
         </label>
-        <label className="field">
-          {t.startTime}
-          <input name="start_time" type="time" defaultValue={inputTime(schedule?.start_time ?? null)} required />
-        </label>
-        <label className="field">
-          {t.endTimeOptional}
-          <input name="end_time" type="time" defaultValue={inputTime(schedule?.end_time ?? null)} />
-        </label>
+        <TimeSelect lang={lang} name="start_time" label={t.startTime} initial={inputTime(schedule?.start_time ?? null)} required />
+        <TimeSelect lang={lang} name="end_time" label={t.endTimeOptional} initial={inputTime(schedule?.end_time ?? null)} />
       </div>
       <label className="field">
         {t.notesOptional}

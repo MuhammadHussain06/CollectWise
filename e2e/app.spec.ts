@@ -76,7 +76,9 @@ test.describe.serial("CollectWise", () => {
     const schedule = page.getByRole("region", { name: "Collection schedule" });
     const addForm = schedule.locator("form").last();
     await addForm.getByLabel("Floor").selectOption({ label: "Demo Floor 4" });
-    await addForm.getByLabel("Start time").fill("20:00");
+    await addForm.getByLabel("Start time: Hour").selectOption("8");
+    await addForm.getByLabel("Start time: Minute").selectOption("00");
+    await addForm.getByLabel("Start time: AM/PM").selectOption("pm");
     await addForm.getByRole("button", { name: "Add a collection" }).click();
     await expect(addForm.getByText("Saved.")).toBeVisible();
 
