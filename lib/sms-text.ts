@@ -37,11 +37,12 @@ export function englishTime(iso: string): string {
   return `${clock(hour, minute)} ${hour < 12 ? "am" : "pm"}`;
 }
 
+// Kept within 160 GSM characters for every floor and time, so it sends as a single SMS.
 export function collectedMessage(floorNumber: number, checkinTime: string): string {
   return [
     "CollectWise:",
-    `Sampah Tingkat ${floorNumber} telah dikutip pada ${malayTime(checkinTime)}. Tidak dikutip? Balas SMS ini.`,
-    `Floor ${floorNumber} garbage was collected at ${englishTime(checkinTime)}. Not collected? Reply to this SMS.`,
+    `Sampah Tingkat ${floorNumber} dikutip pada ${malayTime(checkinTime)}. Tidak dikutip? Balas SMS ini.`,
+    `Floor ${floorNumber} collected at ${englishTime(checkinTime)}. Not collected? Reply to this SMS.`,
   ].join("\n");
 }
 
