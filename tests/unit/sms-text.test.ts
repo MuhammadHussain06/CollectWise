@@ -11,11 +11,15 @@ describe("SMS text", () => {
     expect(englishTime("2026-12-17T12:33:00.000Z")).toBe("8:33 pm");
   });
 
+  it("keeps the collected SMS to one part for the longest floor number and time", () => {
+    expect(collectedMessage(99, "2026-12-17T04:30:00.000Z").length).toBeLessThanOrEqual(160);
+  });
+
   it("writes the collected and reminder messages in both languages", () => {
     expect(collectedMessage(3, "2026-12-17T12:33:00.000Z")).toBe(
       "CollectWise:\n" +
-        "Sampah Tingkat 3 telah dikutip pada 8:33 malam. Tidak dikutip? Balas SMS ini.\n" +
-        "Floor 3 garbage was collected at 8:33 pm. Not collected? Reply to this SMS.",
+        "Sampah Tingkat 3 dikutip pada 8:33 malam. Tidak dikutip? Balas SMS ini.\n" +
+        "Floor 3 collected at 8:33 pm. Not collected? Reply to this SMS.",
     );
     expect(reminderMessage(3, "2026-12-17T09:00:00.000Z")).toBe(
       "CollectWise:\n" +

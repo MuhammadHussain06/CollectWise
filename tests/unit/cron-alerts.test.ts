@@ -188,7 +188,7 @@ describe("GET /api/cron/alerts", () => {
     ];
 
     expect((await (await GET(request())).json()).collected).toEqual({ sent: 1, failed: 0, skipped: 0 });
-    expect(fake.sendSms).toHaveBeenCalledWith("+60123456777", expect.stringContaining("Floor 3 garbage was collected at 8:33 pm."));
+    expect(fake.sendSms).toHaveBeenCalledWith("+60123456777", expect.stringContaining("Floor 3 collected at 8:33 pm."));
     expect((await (await GET(request())).json()).collected).toEqual({ sent: 0, failed: 0, skipped: 1 });
   });
 
