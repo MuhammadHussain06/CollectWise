@@ -232,7 +232,7 @@ export function CollectionScheduleManager({
     <section className="panel" aria-labelledby="schedule-heading">
       <h2 id="schedule-heading">{t.scheduleTitle}</h2>
       <p className="muted">{t.scheduleIntro}</p>
-      <form method="get" action="/dashboard" className="inline-form">
+      <form method="get" action="/dashboard/collections" className="inline-form">
         <label className="field">
           {t.showDate}
           <input name="date" type="date" defaultValue={date} required />

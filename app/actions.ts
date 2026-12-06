@@ -104,7 +104,7 @@ export async function checkIn(scheduleId: number, collectorId: number): Promise<
     await sendCollectedNotices(logId).catch((err) => console.error("collected notice failed", err));
   });
   revalidatePath("/checkin");
-  revalidatePath("/dashboard");
+  revalidatePath("/dashboard", "layout");
   return logId;
 }
 
@@ -115,7 +115,7 @@ export async function undoCheckIn(logId: number, collectorId: number): Promise<v
   const { error } = await db.rpc("cw_undo_checkin", { p_log_id: logId, p_collector_id: collectorId });
   throwOnError(error);
   revalidatePath("/checkin");
-  revalidatePath("/dashboard");
+  revalidatePath("/dashboard", "layout");
 }
 
 export async function reopenCollection(scheduleId: number): Promise<void> {
@@ -124,7 +124,7 @@ export async function reopenCollection(scheduleId: number): Promise<void> {
   const { error } = await db.rpc("cw_reopen_collection", { p_schedule_id: scheduleId });
   throwOnError(error);
   revalidatePath("/checkin");
-  revalidatePath("/dashboard");
+  revalidatePath("/dashboard", "layout");
 }
 
 export async function getDashboardSummary(): Promise<DashboardSummary> {
@@ -190,7 +190,7 @@ export async function resolveReport(reportId: number, notes?: string): Promise<v
     p_notes: resolutionNotes,
   });
   throwOnError(error);
-  revalidatePath("/dashboard");
+  revalidatePath("/dashboard", "layout");
 }
 
 export async function loginDashboard(formData: FormData): Promise<void> {
@@ -315,7 +315,7 @@ export async function saveCollectionSchedule(formData: FormData): Promise<void> 
     const { error } = await db.from("cw_collection_schedules").insert(values);
     throwOnError(error);
   }
-  revalidatePath("/dashboard");
+  revalidatePath("/dashboard", "layout");
   revalidatePath("/checkin");
 }
 
@@ -331,7 +331,7 @@ export async function cancelCollectionSchedule(scheduleId: number): Promise<void
     .maybeSingle();
   throwOnError(error);
   if (!data) throw new Error("Only scheduled collections can be cancelled.");
-  revalidatePath("/dashboard");
+  revalidatePath("/dashboard", "layout");
   revalidatePath("/checkin");
 }
 
@@ -354,7 +354,7 @@ export async function updateSmsSettings(formData: FormData): Promise<void> {
     { onConflict: "singleton" },
   );
   throwOnError(error);
-  revalidatePath("/dashboard");
+  revalidatePath("/dashboard", "layout");
 }
 
 export async function getPeople(): Promise<Person[]> {
@@ -433,7 +433,7 @@ export async function savePerson(formData: FormData): Promise<void> {
       .eq("user_id", userId);
     throwOnPersonError(error);
   }
-  revalidatePath("/dashboard");
+  revalidatePath("/dashboard", "layout");
   revalidatePath("/checkin");
 }
 
@@ -452,7 +452,7 @@ export async function removePerson(userId: number): Promise<void> {
     .maybeSingle();
   throwOnError(error);
   if (!data) throw new Error("This person is no longer listed.");
-  revalidatePath("/dashboard");
+  revalidatePath("/dashboard", "layout");
   revalidatePath("/checkin");
 }
 
@@ -512,6 +512,6 @@ export async function sendManualAlert(formData: FormData): Promise<{ sent: numbe
     else failed += 1;
   }
 
-  revalidatePath("/dashboard");
+  revalidatePath("/dashboard", "layout");
   return { sent, failed };
 }
