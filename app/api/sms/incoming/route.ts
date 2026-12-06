@@ -6,7 +6,8 @@ import { verifyTextbeeSignature, type TextbeeReceived } from "@/lib/textbee-webh
 // textbee webhook: a reply from a registered resident becomes a missed-collection report.
 // Non-error responses are 200 so textbee does not retry messages that are deliberately ignored.
 export async function POST(request: Request) {
-  const secret = process.env.TEXTBEE_WEBHOOK_SECRET;
+  // Trimmed so a stray space or line break pasted into the setting does not break every signature.
+  const secret = process.env.TEXTBEE_WEBHOOK_SECRET?.trim();
   if (!secret) return Response.json({ error: "webhook not configured" }, { status: 503 });
 
   const rawBody = await request.text();

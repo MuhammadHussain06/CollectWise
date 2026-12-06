@@ -498,6 +498,40 @@ legend {
   margin-bottom: 1rem;
 }
 
+.dashboard-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1.5rem;
+  border-bottom: 2px solid var(--border);
+}
+
+.dashboard-nav a {
+  padding: 0.7rem 1.1rem;
+  font-weight: 700;
+  color: var(--green-dark);
+  text-decoration: none;
+  border: 2px solid transparent;
+  border-bottom: 0;
+  border-radius: var(--radius) var(--radius) 0 0;
+  margin-bottom: -2px;
+}
+
+.dashboard-nav a:hover {
+  background: var(--green-light);
+}
+
+.dashboard-nav a[aria-current="page"] {
+  background: var(--white);
+  border-color: var(--border);
+  border-bottom: 2px solid var(--white);
+}
+
+.panel-link {
+  margin-top: 1rem;
+  font-weight: 700;
+}
+
 .stats {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));

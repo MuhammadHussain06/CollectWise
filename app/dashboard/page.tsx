@@ -1,41 +1,17 @@
-import {
-  getActiveFloors,
-  getCollectionSchedules,
-  getDashboardSummary,
-  getOpenReports,
-  getPeople,
-  getSmsSettings,
-  getTodaysFloors,
-  loginDashboard,
-  logoutDashboard,
-} from "../actions";
+import { getDashboardSummary, getOpenReports, getTodaysFloors, loginDashboard } from "../actions";
 import { AutoRefresh } from "../components/auto-refresh";
-import { AlertIcon, CheckIcon, ClockIcon, CrossIcon } from "../components/icons";
-import {
-  CollectionScheduleManager,
-  ManualAlertForm,
-  PeopleManager,
-  ReopenCollectionButton,
-  ReportsList,
-  SmsSettingsForm,
-} from "./dashboard-controls";
+import { AlertIcon } from "../components/icons";
+import { ReportsList } from "./dashboard-controls";
+import { TodaysFloors } from "./todays-floors";
 import { hasDashboardSession } from "@/lib/dashboard-auth";
-import { fill, formatDate, formatTime } from "@/lib/i18n";
 import { getLang } from "@/lib/lang";
-import { todayInMalaysia } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
-
-function validDate(value: string | undefined, fallback: string): string {
-  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return fallback;
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value ? value : fallback;
-}
 
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ login?: string; date?: string }>;
+  searchParams: Promise<{ login?: string }>;
 }) {
   const [{ lang, t }, isAuthenticated, params] = await Promise.all([getLang(), hasDashboardSession(), searchParams]);
 
@@ -74,33 +50,11 @@ export default async function DashboardPage({
     );
   }
 
-  const today = todayInMalaysia();
-  const selectedDate = validDate(params.date, today);
-  const [summary, todaysFloors, schedules, activeFloors, reports, smsSettings, people] = await Promise.all([
-    getDashboardSummary(),
-    getTodaysFloors(),
-    getCollectionSchedules(selectedDate),
-    getActiveFloors(),
-    getOpenReports(),
-    getSmsSettings(),
-    getPeople(),
-  ]);
+  const [summary, todaysFloors, reports] = await Promise.all([getDashboardSummary(), getTodaysFloors(), getOpenReports()]);
 
   return (
     <>
       <AutoRefresh seconds={30} />
-      <div className="dashboard-top">
-        <div>
-          <h1>{t.dashboardTitle}</h1>
-          <p className="muted">{formatDate(today, lang)}</p>
-        </div>
-        <form action={logoutDashboard}>
-          <button type="submit" className="button secondary">
-            {t.signOut}
-          </button>
-        </form>
-      </div>
-
       <div className="stats">
         <div className="stat">
           <div className="value">
@@ -118,71 +72,12 @@ export default async function DashboardPage({
         </div>
       </div>
 
-      <section className="panel" aria-labelledby="today-heading">
-        <h2 id="today-heading">{t.todaysFloors}</h2>
-        {todaysFloors.length ? (
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">{t.floor}</th>
-                <th scope="col">{t.time}</th>
-                <th scope="col">{t.status}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {todaysFloors.map((floor) => (
-                <tr key={floor.schedule_id}>
-                  <td>{floor.floor_label}</td>
-                  <td>{formatTime(floor.start_time, lang)}</td>
-                  <td>
-                    {floor.progress_status === "COMPLETED" ? (
-                      <>
-                        <span className="status done">
-                          <CheckIcon />
-                          {fill(t.collectedAt, { time: floor.checkin_time ? formatTime(floor.checkin_time, lang) : "" })}
-                        </span>
-                        <ReopenCollectionButton lang={lang} scheduleId={floor.schedule_id} floor={floor.floor_label} />
-                      </>
-                    ) : floor.progress_status === "CANCELLED" ? (
-                      <span className="status cancelled">
-                        <CrossIcon />
-                        {t.cancelled}
-                      </span>
-                    ) : (
-                      <span className="status pending">
-                        <ClockIcon />
-                        {t.notYet}
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <p className="muted">{t.noScheduleToday}</p>
-        )}
-      </section>
-
       <section className="panel" aria-labelledby="reports-heading">
         <h2 id="reports-heading">{t.reportsTitle}</h2>
         <ReportsList lang={lang} reports={reports} />
       </section>
 
-      <CollectionScheduleManager
-        lang={lang}
-        floors={activeFloors}
-        date={selectedDate}
-        today={today}
-        schedules={schedules}
-      />
-      <PeopleManager lang={lang} people={people} floors={activeFloors} />
-      <ManualAlertForm lang={lang} floors={activeFloors} />
-
-      <section className="panel" aria-labelledby="reminder-heading">
-        <h2 id="reminder-heading">{t.reminderTitle}</h2>
-        <SmsSettingsForm lang={lang} settings={smsSettings} />
-      </section>
+      <TodaysFloors lang={lang} floors={todaysFloors} manage={false} />
     </>
   );
 }

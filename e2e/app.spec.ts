@@ -63,9 +63,10 @@ test.describe.serial("CollectWise", () => {
     await signIn(page);
     await expect(page.getByRole("heading", { name: "JMB dashboard" })).toBeVisible();
 
-    const today = page.getByRole("region", { name: "Today's floors" });
-    await expect(today.getByRole("row", { name: /Demo Floor 2/ })).toContainText("Collected at");
-    await expect(today.getByRole("row", { name: /Demo Floor 3/ })).toContainText("Not collected yet");
+    const overviewToday = page.getByRole("region", { name: "Today's floors" });
+    await expect(overviewToday.getByRole("row", { name: /Demo Floor 2/ })).toContainText("Collected at");
+    await expect(overviewToday.getByRole("row", { name: /Demo Floor 3/ })).toContainText("Not collected yet");
+    await expect(overviewToday.getByRole("button", { name: "Mark as not collected" })).toHaveCount(0);
 
     const reports = page.getByRole("region", { name: "Missed collection reports" });
     await expect(reports.getByRole("listitem")).toHaveCount(3);
@@ -73,6 +74,10 @@ test.describe.serial("CollectWise", () => {
     await expect(reports.getByText("Report marked as resolved.")).toBeVisible();
     await expect(reports.getByRole("listitem")).toHaveCount(2);
 
+    const sections = page.getByRole("navigation", { name: "Dashboard sections" });
+    await sections.getByRole("link", { name: "Collections" }).click();
+    await expect(sections.getByRole("link", { name: "Collections" })).toHaveAttribute("aria-current", "page");
+    const today = page.getByRole("region", { name: "Today's floors" });
     const schedule = page.getByRole("region", { name: "Collection schedule" });
     const addForm = schedule.locator("form").last();
     await addForm.getByLabel("Floor").selectOption({ label: "Demo Floor 4" });
@@ -92,6 +97,7 @@ test.describe.serial("CollectWise", () => {
 
   test("JMB adds a collector who then appears on check-in", async ({ page }) => {
     await signIn(page);
+    await page.getByRole("navigation", { name: "Dashboard sections" }).getByRole("link", { name: "People" }).click();
     const people = page.getByRole("region", { name: "Residents and collectors" });
     await expect(people.getByText("+60123456777")).toBeVisible();
 
@@ -103,6 +109,21 @@ test.describe.serial("CollectWise", () => {
 
     await enterPin(page);
     await expect(page.getByRole("button", { name: "Siti Aminah" })).toBeVisible();
+  });
+
+  test("JMB SMS page holds manual and automatic SMS", async ({ page }) => {
+    await signIn(page);
+    await page.getByRole("navigation", { name: "Dashboard sections" }).getByRole("link", { name: "SMS" }).click();
+    await expect(page.getByRole("heading", { name: "Automatic SMS" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Send SMS" })).toBeVisible();
+  });
+
+  test("dashboard sub-pages require sign-in", async ({ page }) => {
+    for (const path of ["/dashboard/collections", "/dashboard/people", "/dashboard/sms"]) {
+      await page.goto(path);
+      await expect(page).toHaveURL(/\/dashboard\?login=required/);
+      await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+    }
   });
 
   test("dashboard data requires sign-in", async ({ page }) => {
