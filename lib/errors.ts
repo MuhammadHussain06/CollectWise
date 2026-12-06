@@ -27,6 +27,10 @@ export const USER_ERRORS = [
   "Residents need a mobile number.",
   "This phone number is already registered.",
   "This person is no longer listed.",
+  "Type a reply first.",
+  "Replies must be 160 characters or fewer.",
+  "Too many tries. Wait a minute and try again.",
+  "The demo is full for today.",
 ] as const;
 
 export type UserError = (typeof USER_ERRORS)[number] | "GENERIC";

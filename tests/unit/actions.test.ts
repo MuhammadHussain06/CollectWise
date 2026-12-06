@@ -128,8 +128,16 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 vi.mock("next/server", () => ({ after: fake.after }));
 
-const { checkIn, removePerson, reopenCollection, saveCollectionSchedule, savePerson, sendManualAlert, undoCheckIn } =
-  await import("@/app/actions");
+const {
+  checkIn,
+  removePerson,
+  reopenCollection,
+  saveCollectionSchedule,
+  savePerson,
+  sendManualAlert,
+  submitDemoReply,
+  undoCheckIn,
+} = await import("@/app/actions");
 
 function personForm(fields: Record<string, string>): FormData {
   const form = new FormData();
@@ -226,6 +234,12 @@ describe("server actions", () => {
       row: { account_status: "INACTIVE", phone_number: null, email: null },
     });
     expect(fake.userWrites[0].filters).toContainEqual({ column: "role_id", value: [1, 2] });
+  });
+
+  it("rejects empty and over-long demo replies before touching the database", async () => {
+    await expect(submitDemoReply("   ")).rejects.toThrow("Type a reply first.");
+    await expect(submitDemoReply("x".repeat(161))).rejects.toThrow("Replies must be 160 characters or fewer.");
+    expect(fake.dbCalls).toEqual([]);
   });
 
   it("does not check in without a collector session", async () => {

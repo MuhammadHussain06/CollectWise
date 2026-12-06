@@ -8,3 +8,7 @@ select setval(pg_get_serial_sequence('cw_roles', 'role_id'), 4);
 
 insert into cw_app_settings (singleton, reminder_lead_minutes)
 values (true, 60);
+
+-- Hidden resident that replies from the public demo page are filed under.
+insert into cw_users (apex_username, full_name, role_id, account_status)
+values ('demo-visitor', 'Poster visitor (demo)', 1, 'INACTIVE');

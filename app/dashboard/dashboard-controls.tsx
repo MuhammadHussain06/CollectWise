@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import {
   cancelScheduleAction,
+  clearDemoReportsAction,
   removePersonAction,
   reopenCollectionAction,
   resolveReportAction,
@@ -359,7 +360,10 @@ export function ReportsList({ lang, reports }: { lang: Lang; reports: MissedRepo
                 <h3>
                   {report.floor_label ?? t.floorUnknown} · {t.reportCategory[report.report_category]}
                 </h3>
-                <span className="status pending">{t.reportStatus[report.report_status]}</span>
+                <span>
+                  {report.is_demo ? <span className="status demo-tag">{t.demoTag}</span> : null}{" "}
+                  <span className="status pending">{t.reportStatus[report.report_status]}</span>
+                </span>
               </div>
               <p className="muted">
                 {fill(t.reportedBy, { name: report.resident_name })} ·{" "}
@@ -600,5 +604,27 @@ export function PeopleManager({ lang, people, floors }: { lang: Lang; people: Pe
         <PersonForm lang={lang} role="resident" floors={floors} />
       </details>
     </section>
+  );
+}
+
+export function ClearDemoReportsButton({ lang }: { lang: Lang }) {
+  const t = DICTS[lang];
+  const [feedback, formAction, pending] = useActionState(
+    async (): Promise<Feedback> => toFeedback(t, await clearDemoReportsAction(), () => t.demoCleared),
+    null,
+  );
+
+  return (
+    <form
+      action={formAction}
+      onSubmit={(event) => {
+        if (!window.confirm(t.confirmClearDemo)) event.preventDefault();
+      }}
+    >
+      <button type="submit" className="button secondary" disabled={pending}>
+        {pending ? t.saving : t.clearDemo}
+      </button>
+      <FeedbackMessage feedback={feedback} />
+    </form>
   );
 }

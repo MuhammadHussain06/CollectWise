@@ -1,7 +1,7 @@
 import { getDashboardSummary, getOpenReports, getTodaysFloors, loginDashboard } from "../actions";
 import { AutoRefresh } from "../components/auto-refresh";
 import { AlertIcon } from "../components/icons";
-import { ReportsList } from "./dashboard-controls";
+import { ClearDemoReportsButton, ReportsList } from "./dashboard-controls";
 import { TodaysFloors } from "./todays-floors";
 import { hasDashboardSession } from "@/lib/dashboard-auth";
 import { getLang } from "@/lib/lang";
@@ -75,6 +75,7 @@ export default async function DashboardPage({
       <section className="panel" aria-labelledby="reports-heading">
         <h2 id="reports-heading">{t.reportsTitle}</h2>
         <ReportsList lang={lang} reports={reports} />
+        {reports.some((report) => report.is_demo) ? <ClearDemoReportsButton lang={lang} /> : null}
       </section>
 
       <TodaysFloors lang={lang} floors={todaysFloors} manage={false} />
