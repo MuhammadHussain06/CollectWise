@@ -118,6 +118,22 @@ test.describe.serial("CollectWise", () => {
     await expect(page.getByRole("button", { name: "Send SMS" })).toBeVisible();
   });
 
+  test("a visitor replies on the resident demo and the JMB sees and clears it", async ({ page }) => {
+    await page.goto("/try");
+    await expect(page.getByRole("heading", { name: "Try it as a resident" })).toBeVisible();
+    await page.getByLabel("Your reply").fill("Floor 1 bins still full");
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(page.getByText("Sent. The JMB now sees your reply as a missed-collection report.")).toBeVisible();
+
+    await signIn(page);
+    const reports = page.getByRole("region", { name: "Missed collection reports" });
+    const demo = reports.getByRole("listitem").filter({ hasText: "Floor 1 bins still full" });
+    await expect(demo).toContainText("Demo");
+    page.once("dialog", (dialog) => dialog.accept());
+    await reports.getByRole("button", { name: "Clear demo reports" }).click();
+    await expect(reports.getByText("Floor 1 bins still full")).toHaveCount(0);
+  });
+
   test("dashboard sub-pages require sign-in", async ({ page }) => {
     for (const path of ["/dashboard/collections", "/dashboard/people", "/dashboard/sms"]) {
       await page.goto(path);

@@ -140,7 +140,7 @@ export async function getOpenReports(): Promise<MissedReport[]> {
   const { data, error } = await db
     .from("cw_missed_reports")
     .select(
-      "report_id, resident_id, floor_id, schedule_id, report_category, description, report_status, reported_at, resolved_at, resolution_notes",
+      "report_id, resident_id, floor_id, schedule_id, report_category, description, report_status, reported_at, resolved_at, resolution_notes, is_demo",
     )
     .in("report_status", ["PENDING", "IN_PROGRESS"])
     .order("reported_at", { ascending: false });
@@ -514,4 +514,65 @@ export async function sendManualAlert(formData: FormData): Promise<{ sent: numbe
 
   revalidatePath("/dashboard", "layout");
   return { sent, failed };
+}
+
+const DEMO_RESIDENT = "demo-visitor";
+const DEMO_DAILY_LIMIT = 200;
+
+export async function getDemoFloor(): Promise<{ floor_id: number; floor_number: number } | null> {
+  const { data, error } = await db
+    .from("cw_floors")
+    .select("floor_id, floor_number")
+    .eq("is_active", true)
+    .order("floor_number")
+    .limit(1)
+    .maybeSingle();
+  throwOnError(error);
+  return data;
+}
+
+// Public: anyone who scans the poster QR can send one, so it is length-limited, rate-limited
+// per visitor and capped per day.
+export async function submitDemoReply(text: string): Promise<void> {
+  const reply = String(text ?? "").trim();
+  if (!reply) throw new Error("Type a reply first.");
+  if (reply.length > 160) throw new Error("Replies must be 160 characters or fewer.");
+
+  const caller = `demo:${(await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown"}`;
+  if (isLoginBlocked(caller)) throw new Error("Too many tries. Wait a minute and try again.");
+  recordLoginFailure(caller);
+
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const { count, error: countError } = await db
+    .from("cw_missed_reports")
+    .select("report_id", { count: "exact", head: true })
+    .eq("is_demo", true)
+    .gte("reported_at", since);
+  throwOnError(countError);
+  if ((count ?? 0) >= DEMO_DAILY_LIMIT) throw new Error("The demo is full for today.");
+
+  const { data: visitor, error: visitorError } = await db
+    .from("cw_users")
+    .select("user_id")
+    .eq("apex_username", DEMO_RESIDENT)
+    .maybeSingle();
+  throwOnError(visitorError);
+  if (!visitor) throw new Error("Demo resident is missing.");
+
+  const floor = await getDemoFloor();
+  const { error } = await db.from("cw_missed_reports").insert({
+    resident_id: visitor.user_id,
+    floor_id: floor?.floor_id ?? null,
+    description: reply,
+    is_demo: true,
+  });
+  throwOnError(error);
+  revalidatePath("/dashboard", "layout");
+}
+
+export async function clearDemoReports(): Promise<void> {
+  await requireDashboardSession();
+  const { error } = await db.from("cw_missed_reports").delete().eq("is_demo", true);
+  throwOnError(error);
+  revalidatePath("/dashboard", "layout");
 }

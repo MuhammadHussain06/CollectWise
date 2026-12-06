@@ -3,6 +3,7 @@
 import { unstable_rethrow } from "next/navigation";
 import {
   cancelCollectionSchedule,
+  clearDemoReports,
   checkIn,
   removePerson,
   reopenCollection,
@@ -10,6 +11,7 @@ import {
   savePerson,
   saveCollectionSchedule,
   sendManualAlert,
+  submitDemoReply,
   undoCheckIn,
   updateSmsSettings,
 } from "./actions";
@@ -66,4 +68,12 @@ export async function savePersonAction(formData: FormData) {
 
 export async function removePersonAction(userId: number) {
   return run("removePerson", () => removePerson(userId));
+}
+
+export async function submitDemoReplyAction(text: string) {
+  return run("submitDemoReply", () => submitDemoReply(text));
+}
+
+export async function clearDemoReportsAction() {
+  return run("clearDemoReports", () => clearDemoReports());
 }

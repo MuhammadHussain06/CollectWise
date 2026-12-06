@@ -35,6 +35,7 @@ export type MissedReport = {
   reported_at: string;
   resolved_at: string | null;
   resolution_notes: string | null;
+  is_demo: boolean;
 };
 
 export type Collector = {

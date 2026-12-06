@@ -83,7 +83,8 @@ create table cw_missed_reports (
   assigned_to      integer references cw_users (user_id),
   resolved_at      timestamptz,
   resolution_notes text,
-  sms_id           text unique  -- textbee smsId when the report came from an SMS reply
+  sms_id           text unique,  -- textbee smsId when the report came from an SMS reply
+  is_demo          boolean not null default false  -- sent from the public resident demo page
 );
 
 create table cw_notification_logs (

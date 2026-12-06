@@ -68,7 +68,9 @@ describe.skipIf(!DATABASE_URL)("database schema", () => {
     });
 
     it("has the 6 users and 3 reports", async () => {
-      expect(await one("select count(*)::int as n from cw_users")).toEqual({ n: 6 });
+      expect(
+        await one("select count(*)::int as n from cw_users where apex_username is distinct from 'demo-visitor'"),
+      ).toEqual({ n: 6 });
       expect(await one("select count(*)::int as n from cw_missed_reports")).toEqual({ n: 3 });
     });
 
@@ -228,6 +230,16 @@ describe.skipIf(!DATABASE_URL)("database schema", () => {
       await expect(client.query("select cw_reopen_collection($1)", [scheduleId])).rejects.toThrow(
         "This collection is not marked as collected.",
       );
+    });
+  });
+
+  describe("resident demo", () => {
+    it("has a hidden demo resident and reports default to not demo", async () => {
+      expect(await one("select account_status, role_id from cw_users where apex_username = 'demo-visitor'")).toEqual({
+        account_status: "INACTIVE",
+        role_id: 1,
+      });
+      expect(await one("select bool_or(is_demo) as any_demo from cw_missed_reports")).toEqual({ any_demo: false });
     });
   });
 

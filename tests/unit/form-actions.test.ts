@@ -6,6 +6,8 @@ const actions = vi.hoisted(() => ({
   saveCollectionSchedule: vi.fn(),
   cancelCollectionSchedule: vi.fn(),
   updateSmsSettings: vi.fn(),
+  submitDemoReply: vi.fn(),
+  clearDemoReports: vi.fn(),
   savePerson: vi.fn(),
   removePerson: vi.fn(),
   reopenCollection: vi.fn(),
