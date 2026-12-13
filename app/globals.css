@@ -689,13 +689,20 @@ summary {
 }
 
 .time-select-row {
-  display: flex;
-  align-items: center;
+  display: grid;
   gap: 0.5rem;
 }
 
-.time-select-row select {
-  flex: 1;
+.time-part {
+  display: grid;
+  grid-template-columns: 7rem 1fr;
+  align-items: center;
+  gap: 0.75rem;
+  font-weight: 400;
+}
+
+.time-part select {
+  width: 100%;
   min-width: 0;
 }
 
