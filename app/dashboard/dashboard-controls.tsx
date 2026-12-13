@@ -110,26 +110,34 @@ function TimeSelect({
       <legend>{label}</legend>
       <input type="hidden" name={name} value={value} />
       <div className="time-select-row">
-        <select aria-label={`${label}: ${t.hour}`} value={hour} onChange={(e) => setHour(e.target.value)} required={required}>
-          <option value="">{required ? t.hour : "–"}</option>
-          {Array.from({ length: 12 }, (_, i) => String(i + 1)).map((h) => (
-            <option key={h} value={h}>
-              {h}
-            </option>
-          ))}
-        </select>
-        <span aria-hidden="true">:</span>
-        <select aria-label={`${label}: ${t.minute}`} value={minute} onChange={(e) => setMinute(e.target.value)}>
-          {minutes.map((mm) => (
-            <option key={mm} value={mm}>
-              {mm}
-            </option>
-          ))}
-        </select>
-        <select aria-label={`${label}: AM/PM`} value={period} onChange={(e) => setPeriod(e.target.value)}>
-          <option value="am">AM</option>
-          <option value="pm">PM</option>
-        </select>
+        <label className="time-part">
+          <span>{t.hour}</span>
+          <select aria-label={`${label}: ${t.hour}`} value={hour} onChange={(e) => setHour(e.target.value)} required={required}>
+            <option value="">{required ? t.hour : "–"}</option>
+            {Array.from({ length: 12 }, (_, i) => String(i + 1)).map((h) => (
+              <option key={h} value={h}>
+                {h}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="time-part">
+          <span>{t.minute}</span>
+          <select aria-label={`${label}: ${t.minute}`} value={minute} onChange={(e) => setMinute(e.target.value)}>
+            {minutes.map((mm) => (
+              <option key={mm} value={mm}>
+                {mm}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="time-part">
+          <span>AM / PM</span>
+          <select aria-label={`${label}: AM/PM`} value={period} onChange={(e) => setPeriod(e.target.value)}>
+            <option value="am">AM</option>
+            <option value="pm">PM</option>
+          </select>
+        </label>
       </div>
     </fieldset>
   );
